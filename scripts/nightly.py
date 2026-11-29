@@ -146,6 +146,10 @@ def main():
     log(f"agent starts ({a.hours} h at most)")
     agent_log = OUT / f"{day}.log"
     env = dict(os.environ)
+    # Task Scheduler's shell has no nvm: without node the app hides the randomizer, and ui_randomizer fails (#394)
+    nodes = sorted((Path.home() / ".nvm" / "versions" / "node").glob("v*/bin"), key=lambda p: [int(x) for x in p.parent.name[1:].split(".")])
+    if nodes:
+        env["PATH"] = f"{nodes[-1]}{os.pathsep}{env.get('PATH', '')}"
     token = CONFIG / "claude-token"
     if token.exists():
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token.read_text().strip()
