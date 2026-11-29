@@ -20,6 +20,7 @@ GitHub, or: gh release edit v<version> --draft=false"""
 
 import argparse
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -89,6 +90,14 @@ def check_apk_key(apk):
     if not want or got != [want]:
         raise SystemExit(f"{apk.name} isn't signed with the release key (D112): {got or 'not signed'}")
     print("APK signed with the release key")
+    sys.path.insert(0, str(MOD / "launcher"))
+    from update import ANDROID_CODE
+    aapt = sorted((Path.home() / "android" / "build-tools").glob("*/aapt"))
+    badging = subprocess.run([str(aapt[-1]), "dump", "badging", str(apk)], capture_output=True, text=True).stdout
+    code = re.search(r"versionCode='(\d+)'", badging)
+    if not code or int(code.group(1)) != ANDROID_CODE:  # design/older-versions.md: never lower, never different
+        raise SystemExit(f"{apk.name}'s version code is {code and code.group(1)}, not {ANDROID_CODE}: another version couldn't be installed over it")
+    print(f"APK version code {ANDROID_CODE}")
 
 
 def sha256(path):

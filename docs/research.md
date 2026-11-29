@@ -5,6 +5,9 @@ What we've learned that the code and `TECHNICAL_SUMMARY.md` don't say: game inte
 ## Fonts on Android
 pygame on Android finds no system fonts (`android/main.py` turns its fc-list search off), so every `SysFont` is pygame's own freesansbold, at 0.6875 of the size asked. In the APK's pygame (2.6.1), `@` and `_` come out a pixel taller than the other letters, so code that assumes a font's letters share a height breaks only there: every APK from 0.18.0 to 1.2.0 closed itself on a fresh install's first screen (#323). Test devices never saw it, because they already had the game's own font from their disc. `android/test_first_run.py` opens a fresh install on the emulator, and `release.py --android` runs it. A desktop venv with `pygame==2.6.1` (not pygame-ce) reproduces the APK's font rendering.
 
+## Android version codes (checked on the emulator, 2026-11-29)
+Android installs an APK over the installed one only if its version code isn't lower (`INSTALL_FAILED_VERSION_DOWNGRADE`); an equal one installs either way and keeps the app's data. python-for-android makes the code `"10" + minSdk + the version's parts, two digits each` (1.4.9 → `102410409`) unless `--numeric-version` is given. An uninstall deletes `Android/data/<package>`, which holds our players' castles, so going back needs one fixed code (D237).
+
 ## Lessons
 **Testing**
 - **The game's palettes live under its framebuffers, in VRAM lines 240-255** (x 0-255 DRA's, 256-511 g_Clut[2], 512-767 a stage's), and loads read them back into RAM (cd.c: the stage's graphics file into g_Clut[0], F_GAME's into g_Clut[1]). Our core's wide band once covered lines 0-255, so a readback while the view was wide got the second bank's zeros: a stage's palettes black, tiles invisible (#359). The band is 240 lines.

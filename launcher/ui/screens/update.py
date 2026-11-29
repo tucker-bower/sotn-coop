@@ -1,4 +1,5 @@
-"""A newer version is out: what's new in it, that the player's things are safe, Update now or Later."""
+"""A newer version is out: what's new in it, that the player's things are safe, Update now, Later
+or Skip this version (it isn't offered again; a newer one is)."""
 
 from ..theme import DIM, GOLD, GREEN, INK, shorten, wrap
 
@@ -6,13 +7,13 @@ BOX = (40, 20, 400, 216)
 
 
 def update_prompt(m, new, mine, notes):
-    """Returns "update" or "later"."""
+    """Returns "update", "later" or "skip"."""
     t, s, sel = m.theme, m.s, 0
-    buttons = (("update", "Update now"), ("later", "Later"))
+    buttons = (("update", "Update now"), ("later", "Later"), ("skip", "Skip this one"))
     while True:
         for a in m.poll():
             if a in ("left", "right", "up", "down"):
-                sel = 1 - sel
+                sel = (sel + (1 if a in ("right", "down") else -1)) % len(buttons)
             elif a == "ok":
                 return buttons[sel][0]
             elif a == "back":
@@ -38,7 +39,7 @@ def update_prompt(m, new, mine, notes):
                                       "update only replaces the program.", 46)[:2]):
             t.text(s, line, x, y + k * 10, GREEN)
         for k, (_, label) in enumerate(buttons):
-            bx = x + k * 120
+            bx = x + k * 128
             if k == sel:
                 t.cursor(s, (bx - 4, BOX[1] + BOX[3] - 24, 108, 14))
             t.text(s, shorten(label, 13), bx + 4, BOX[1] + BOX[3] - 21, INK)

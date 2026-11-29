@@ -5,6 +5,7 @@ the same folder. The installer starts the launcher again. The player's data is n
 an update replaces only app\\ and python\\ (D196).
 
     Checker().start(); Checker().result  -> None (nothing to say) or a Release
+    releases() -> the versions a player can install instead (Options › Help, design/older-versions.md)
     download(release, folder, progress) -> the checked installer's path
     install(path) -> starts it and returns (the launcher then quits)
 
@@ -25,8 +26,17 @@ from pathlib import Path
 
 API = "https://api.github.com/repos/tucker-bower/sotn-coop/releases/latest"
 PAGE = "https://github.com/tucker-bower/sotn-coop/releases/latest"
+RELEASES = "https://api.github.com/repos/tucker-bower/sotn-coop/releases?per_page=30"
 INSTALLER, APK, SUMS = "SOTN-Coop-setup.exe", "SOTN-Coop.apk", "SHA256SUMS.txt"
 TIMEOUT, EVERY = 3, 3600
+# Install another version (design/older-versions.md). A PC goes back to any release since 1.0.0
+# (data in the install's own folder, D196). Android installs a version over another only when its
+# version code isn't lower: from 1.5.0 every APK has ANDROID_CODE (android/build.sh), so those can
+# go either way; an older one would need an uninstall, which deletes the player's castles.
+OLDEST = (1, 0, 0)
+SHARED_CODE_SINCE = (1, 5, 0)
+ANDROID_CODE = 102500000
+LISTED = 10
 
 
 def version(text):
@@ -43,6 +53,8 @@ class Release:
         self.page = data.get("html_url") or PAGE
         self.assets = {a.get("name"): a.get("browser_download_url") for a in data.get("assets") or [] if isinstance(a, dict)}
         self.notes = notes(data.get("body") or "")
+        self.date = (data.get("published_at") or "")[:10]
+        self.listed = not data.get("draft") and not data.get("prerelease")
 
 
 def notes(body, lines=8):
@@ -58,16 +70,33 @@ def notes(body, lines=8):
     return out
 
 
-def latest(url=API, opener=None):
-    """The latest published release, or None (no answer in TIMEOUT seconds, or not a release)."""
+def _json(url, opener=None, limit=1 << 20):
     from report import VERSION
     req = urllib.request.Request(url, headers={"User-Agent": f"sotn-coop/{VERSION}", "Accept": "application/vnd.github+json"})
     try:
         with (opener or urllib.request.urlopen)(req, timeout=TIMEOUT) as r:
-            data = json.loads(r.read(1 << 20))
-    except Exception:  # noqa: BLE001 - no network, rate limited, anything: no prompt
+            return json.loads(r.read(limit))
+    except Exception:  # noqa: BLE001 - no network, rate limited, anything: nothing to say
         return None
+
+
+def latest(url=API, opener=None):
+    """The latest published release, or None (no answer in TIMEOUT seconds, or not a release)."""
+    data = _json(url, opener)
     return Release(data) if isinstance(data, dict) and data.get("tag_name") else None
+
+
+def releases(url=None, opener=None, android=None):
+    """The published releases this device can install, newest first (at most LISTED), or None
+    (GitHub didn't answer). Each has its installer (or APK) and SHA256SUMS.txt."""
+    data = _json(url or os.environ.get("COOP_RELEASES_URL") or RELEASES, opener, 4 << 20)
+    if not isinstance(data, list):
+        return None
+    android = _android() if android is None else android
+    floor, asset = (SHARED_CODE_SINCE, APK) if android else (OLDEST, INSTALLER)
+    out = [Release(d) for d in data if isinstance(d, dict) and d.get("tag_name")]
+    out = [r for r in out if r.listed and r.version >= floor and asset in r.assets and SUMS in r.assets]
+    return sorted(out, key=lambda r: r.version, reverse=True)[:LISTED]
 
 
 def newer(release, mine):
@@ -100,8 +129,9 @@ class Checker:
 
     def _run(self):
         r = latest(self.url, self.opener)
-        self.settings["update_seen"] = {"at": time.time(), "newer": newer(r, self.mine)}
-        self.result = r if newer(r, self.mine) else None
+        wanted = newer(r, self.mine) and r.name != self.settings.get("update_skip")  # Skip this version
+        self.settings["update_seen"] = {"at": time.time(), "newer": wanted}
+        self.result = r if wanted else None
         self.done = True
 
 
