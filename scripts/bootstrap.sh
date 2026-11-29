@@ -96,6 +96,7 @@ step_swanstation() {
     cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
     cmake --build "$src/build"
     cp "$(find "$src/build" -name swanstation_libretro.so | head -1)" "$ENV_DIR/bin/"
+    python3 "$COOP/scripts/core_stamp.py" stamp "$src" "$ENV_DIR/bin/swanstation_libretro.so"
 }
 
 # The release cores, from the same patched source (M13: the PC and Android must run our VRAM
@@ -110,6 +111,7 @@ step_swanstation_win() {
         -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static-libstdc++ -static -s" >/dev/null
     cmake --build "$src/build-win"
     cp "$src/build-win/swanstation_libretro.dll" "$ENV_DIR/bin/"
+    python3 "$COOP/scripts/core_stamp.py" stamp "$src" "$ENV_DIR/bin/swanstation_libretro.dll"   # build_release.sh checks it (#390)
 }
 
 step_swanstation_android() {
@@ -124,6 +126,8 @@ step_swanstation_android() {
         mkdir -p "$A/cores/$abi"
         "$ndk"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip -o "$A/cores/$abi/swanstation_libretro_android.so" \
             "$src/build-android-$abi/swanstation_libretro_android.so"
+        # android/build.sh ships only a core stamped from the current source: 1.4.10 shipped a stale one (#390)
+        python3 "$COOP/scripts/core_stamp.py" stamp "$src" "$A/cores/$abi/swanstation_libretro_android.so"
     done
 }
 

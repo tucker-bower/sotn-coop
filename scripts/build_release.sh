@@ -66,6 +66,7 @@ mkdir -p "$A/patcher/maria"
 cp "$MOD"/.env/out/maria/{maria.json,maria.bps,maria-partner.bps,maria-vh.bps,maria-vb.bps,ult-maria.bps,ult-maria-partner.bps,sat-maria.bps,sat-maria-partner.bps,sat-maria.json} "$A/patcher/maria/"
 cp "$ROOT"/config/symbols.us.txt "$ROOT"/config/symbols.us.main.txt "$ROOT"/config/symbols.us.dra.txt "$A/config/"
 cp "$ROOT/build/coop/coop.map" "$A/build/coop/"
+python3 "$MOD/scripts/core_stamp.py" check "$DLL"   # built from the current SwanStation source (#390)
 cp "$DLL" "$A/bin/"
 cp "$OPENBIOS" "$A/bios/openbios-fast.bin"
 cp "$LEGACY_OPENBIOS" "$A/bios/openbios.bin"

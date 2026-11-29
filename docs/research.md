@@ -251,6 +251,9 @@ A fist weapon's entity has no sprite (`animCurFrame` stays 0). Its overlay (`w_0
 ## The Android app has its own file list
 `android/build.sh` stages the app separately from `scripts/build_release.sh`. A file added to one isn't in the other: 0.13 to 0.16.0 shipped an APK without `maria-partner.bps`, and every game start on Android with Maria's disc chosen crashed. `launcher_ship_lists` checks Maria's files are in both. On the Thor, 0.16.1 solo play holds 61 to 62 fps with the CPU at 200% (D154); a two-player session on it isn't measured.
 
+## The Android cores are per ANDROID_HOME
+`android/build.sh` ships `$ANDROID_HOME/cores`, and the bootstrap's `swanstation_android` step writes there too, so each `ANDROID_HOME` (the shared `~/android`, a worktree's `.env-local/android-home`) has its own copy that goes stale separately when `patches/swanstation.patch` changes. 1.4.10 shipped a worktree's core from before the 16 MB patch: the module writes above 8 MB, the old core mirrors it onto low RAM, and every online start on Android crashed with the exception vector overwritten. The bootstrap now stamps each core with its source (`scripts/core_stamp.py`), both builds refuse a stale one, and `launcher_shipped_cores` checks it. After changing the patch, rebuild with the `ANDROID_HOME` the release will use.
+
 ## Sound on Android
 pygame on Android isn't pygame-ce. Its AudioDevice callback deadlocks, and SDL_mixer's `Channel.queue` starts the queued sound from a callback that needs Python's lock, so it starts late and the sound gaps. SDL_QueueAudio through ctypes works: `libSDL2.so` is already loaded, and `pygame.mixer` must be shut first because Android opens one device. Also, `Clock.tick(60)` there rounds to 16 ms, 62.5 fps. F9 reports' `audio` has the numbers: `path`, `underruns`, `gaps` (when, the frame gap, what was buffered), `fed_ms` against `seconds`.
 

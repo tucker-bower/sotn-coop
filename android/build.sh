@@ -45,7 +45,9 @@ mkdir -p "$STAGE/LICENSES" && cp "$MOD/NOTICE" "$STAGE/LICENSES/README.txt" && c
 SP="$("$PY" -c "import libretro, os; print(os.path.dirname(os.path.dirname(libretro.__file__)))")"
 cp -r "$SP/libretro" "$STAGE/libretro" && rm -rf "$STAGE/libretro/samples"
 find "$STAGE" -name __pycache__ -prune -exec rm -rf {} +
+echo "== cores ($A/cores: built from the current SwanStation source, #390)"
 for arch in "${ARCHES[@]}"; do
+    python3 "$MOD/scripts/core_stamp.py" check "$A/cores/$arch/swanstation_libretro_android.so"
     mkdir -p "$STAGE/bin/$arch" && cp "$A/cores/$arch/swanstation_libretro_android.so" "$STAGE/bin/$arch/"
 done
 
