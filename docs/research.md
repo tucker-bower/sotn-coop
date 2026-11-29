@@ -8,6 +8,18 @@ pygame on Android finds no system fonts (`android/main.py` turns its fc-list sea
 ## Android version codes (checked on the emulator, 2026-11-29)
 Android installs an APK over the installed one only if its version code isn't lower (`INSTALL_FAILED_VERSION_DOWNGRADE`); an equal one installs either way and keeps the app's data. python-for-android makes the code `"10" + minSdk + the version's parts, two digits each` (1.4.9 → `102410409`) unless `--numeric-version` is given. An uninstall deletes `Android/data/<package>`, which holds our players' castles, so going back needs one fixed code (D237).
 
+## Building SOTN Ultimate from source (checked 2026-11-29, v1.5)
+Its `build_disc.sh` assumes a tree that has been built before. From a fresh clone at a release tag, it took these steps to get the release's exact MD5:
+1. `git submodule update --init --recursive`, a venv with `tools/requirements-python.txt` and the mod's `requirements.txt`, our env's `bin/cc1-psx-26`, and `cargo build --release` of `tools/sotn_str`. Link `disks/us`, `disks/saturn` (the Saturn disc's files) and `disks/psp` (`PSP_GAME/USRDIR/res/ps`).
+2. `make extract`, then `make build_assets`.
+3. Build the plain game once, for the stage maps its generators read: `#define NO_MOD_ULTIMATE` above line 1060 of `include/game.h`, `./sotn.sh build us`, then `ninja -k 0`; DRA and a few stages don't link that way, which is fine. Then restore `game.h`.
+4. Delete objects with no symbols in them: they come from a failed compile, and ninja won't remake them.
+5. The builder's two compiled modules: the `AudioCore` and `SaturnAssets` scripts from the release's `builder.html` saved as `$MOD_WORK/builder/audio/audio_core.js` and `builder/satconv/saturn_assets.js`, which skips building emsdk and FFmpeg. Copy `src/saturn/zero/gen` (the Saturn's sprite headers) from a tree that has them.
+6. `NODE=$(which node)`: `psp_dub.py` checks that the path exists.
+7. On the first run, `build_charmenu.sh` fails before `make disk` has written the new files' sectors into `include/lba_us.h`: run `build_selric2.py` and `make disk` once by hand (with `SOTN_MOD_NO_DIRT=1`), then `build_disc.sh` again.
+
+Co-op on top (`COOP=1`, our patch merged): `make disk` relinks DRA, which drops the boot stub, so append `boot.bin` after it and remaster with `./sotn.sh disk` (which doesn't relink), after `psp_script.py --apply` and `prologue_scroll.py --apply` as Ultimate does. `design/ultimate-coop.md` has the result.
+
 ## Lessons
 **Testing**
 - **The game's palettes live under its framebuffers, in VRAM lines 240-255** (x 0-255 DRA's, 256-511 g_Clut[2], 512-767 a stage's), and loads read them back into RAM (cd.c: the stage's graphics file into g_Clut[0], F_GAME's into g_Clut[1]). Our core's wide band once covered lines 0-255, so a readback while the view was wide got the second bank's zeros: a stage's palettes black, tiles invisible (#359). The band is 240 lines.
