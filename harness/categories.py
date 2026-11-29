@@ -126,7 +126,7 @@ EVERYDAY = {
     "pvp_death", "pvp_off", "pvp_spawn_protection", "rules_reach_the_game",
     # launcher and mods
     "launcher_castles", "launcher_crash_window", "launcher_library", "launcher_one_folder", "launcher_report",
-    "launcher_rules", "launcher_screens_fit", "launcher_settings", "launcher_ship_lists", "launcher_ui",
+    "launcher_rules", "launcher_screens_fit", "launcher_settings", "launcher_ship_lists", "launcher_shipped_cores", "launcher_ui",
     "launcher_update", "patcher_layer", "patcher_modded", "patcher_round_trip",
     "ui_couch", "ui_menus", "ui_randomizer", "ui_startup",
     # rooms and widescreen
