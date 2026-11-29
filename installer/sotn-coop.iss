@@ -38,6 +38,11 @@ InfoBeforeFile={#Stage}\app\LICENSES\README.txt
 DisableDirPage=no
 DisableReadyPage=yes
 
+[InstallDelete]
+; The program's own files go first, so another version (an older one too, from Install another
+; version: design/older-versions.md) leaves nothing of this one behind. data\ stays.
+Type: filesandordirs; Name: "{app}\app"
+
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 

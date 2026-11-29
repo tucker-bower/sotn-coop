@@ -625,6 +625,8 @@ class Launcher:
             self.open_rules()
         elif action == "check_updates":
             self.check_updates()
+        elif action == "other_versions":
+            self.other_versions()
         elif action == "player_settings":
             self.player_settings()
         elif action in ("pause", "report", "leave"):
@@ -1584,11 +1586,21 @@ class Launcher:
 
     def offer_update(self, release):
         """The prompt, and if the player says yes, the update. Later: not again this run."""
-        import update
         from ui.screens.update import update_prompt
         self.update_later = True
-        if not release or update_prompt(self.plain_menus(), release.name, VERSION, release.notes) != "update":
-            return
+        said = update_prompt(self.plain_menus(), release.name, VERSION, release.notes) if release else None
+        if said == "skip":  # not offered again; a newer one is
+            self.settings["update_skip"] = release.name
+            self.settings["update_seen"] = {"at": time.time(), "newer": False}
+            save_settings(self.settings)
+            self.updates.result = None
+        if said == "update":
+            self.install_release(release)
+
+    def install_release(self, release):
+        """Downloads release's installer, checks it and starts it (the launcher quits); on Android,
+        opens its page, where the system installs the APK."""
+        import update
         if ANDROID:  # the system installs an APK: its page has it
             paths.open_url(release.page)
             return
@@ -1601,8 +1613,54 @@ class Launcher:
         except OSError as e:
             self.ui.message("The update didn't download", str(e))
             return
-        update.install(path)  # at once: Update now was the player's yes
+        update.install(path)  # at once: the player's yes was the last press
         raise SystemExit
+
+    def other_versions(self):
+        """Options › Help › Install another version (design/older-versions.md): back to an earlier
+        release when a new one breaks something for a player, or forward again."""
+        import update
+        if not paths.install_root() and not ANDROID and not os.environ.get("COOP_RELEASES_URL"):
+            self.ui.message("Install another version", "This copy wasn't installed (a developer's checkout): use git instead.")
+            return
+        found = self.ui_wait("Looking for versions", "On GitHub.", lambda progress: update.releases())
+        if found == []:
+            self.ui.message("Install another version", "There's no other version this device can install yet.")
+            return
+        if not found:
+            self.ui.message("Couldn't look", "GitHub didn't answer. Check your internet, or look at the releases page:\n"
+                            + update.PAGE.rsplit("/", 1)[0])
+            return
+        mine, newest = update.version(VERSION), found[0].version
+        def label(r):
+            return r.name + ("  (yours)" if r.version == mine else "  (latest)" if r.version == newest else "")
+        def hint(r):
+            return "  ·  ".join(x for x in (r.date, r.notes[0] if r.notes else "") if x)
+        about = "Your partner needs the same version to play online."
+        if ANDROID:
+            about += " Android can't go back before 1.5.0: Android won't install a version over a newer one."
+        sel = next((k for k, r in enumerate(found) if r.version < mine), 0)  # the one before yours
+        k = self.ui.menu("Install another version", [(label(r), hint(r)) for r in found], about, sel=sel)
+        if k is None:
+            return
+        r = found[k]
+        if r.version == mine:
+            self.ui.message("Install another version", f"You have version {r.name} already.")
+            return
+        back = r.version < mine
+        if not self.ui.confirm(f"Install version {r.name}?",
+                               "Your castles, saves and discs stay: only the program changes. "
+                               + (f"Version {VERSION} won't be offered again; a newer one will. " if back else "")
+                               + "Your partner needs the same version to play online.",
+                               yes=f"Install {r.name}", no="Cancel"):
+            return
+        if back:  # don't offer the one being left until there's a newer one
+            self.settings["update_skip"] = VERSION
+        else:
+            self.settings.pop("update_skip", None)
+        self.settings["update_seen"] = {"at": time.time(), "newer": False}
+        save_settings(self.settings)
+        self.install_release(r)
 
     def check_updates(self):
         """Help › Check for updates: now, whatever the hour."""
@@ -3063,6 +3121,7 @@ class Launcher:
                 action("help_online", "Online troubleshooting", "If you can't connect."),
                 action("about", "About SOTN Co-op", "The version, and where your saves are.", VERSION),
                 action("check_updates", "Check for updates", "Looks for a newer version now."),
+                action("other_versions", "Install another version", "Go back to an earlier version, or forward again."),
                 action("data_folder", "Open the data folder", str(paths.data_dir())),
                 head("Developer"),
                 action("savestates", "Savestates", "Go back to a moment in a castle."),

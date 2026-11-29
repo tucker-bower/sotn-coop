@@ -56,11 +56,14 @@ if find "$STAGE" -iname "*.bin" ! -name openbios.bin ! -name openbios-fast.bin -
 fi
 
 echo "== apk (python-for-android)"
+# --numeric-version: every APK since 1.5.0 has the same version code (launcher/update.py
+# ANDROID_CODE), so a player can install an older one over a newer one, keeping their castles
+# (design/older-versions.md). Android refuses a lower code; it never needs to rise.
 ARCH_ARGS=(); for arch in "${ARCHES[@]}"; do ARCH_ARGS+=(--arch "$arch"); done
 cd "$OUT"
 ANDROIDSDK="$A" ANDROIDNDK="$A/ndk/25.2.9519653" ANDROIDAPI=34 NDKAPI=24 \
 "$A/p4a-venv/bin/p4a" apk --private "$STAGE" --package org.sotncoop.app --name "SOTN Co-op" \
-    --version "${VERSION%%-*}" --bootstrap sdl2 --requirements python3,pygame,pyjnius,android \
+    --version "${VERSION%%-*}" --numeric-version 102500000 --bootstrap sdl2 --requirements python3,pygame,pyjnius,android \
     "${ARCH_ARGS[@]}" --dist-name sotncoop --orientation landscape \
     --icon "$MOD/launcher/assets/icon.png" --permission INTERNET --permission ACCESS_NETWORK_STATE \
     --permission ACCESS_WIFI_STATE --permission CHANGE_WIFI_MULTICAST_STATE --permission WAKE_LOCK \
