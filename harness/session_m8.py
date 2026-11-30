@@ -203,7 +203,7 @@ def mixed_soak_10min(run):
     run.expect(mixed["dropped"] - base["dropped"] <= mixed["of"] // 200,
                "no more missed frames than two Alucards", mixed=mixed["dropped"], alucards=base["dropped"])
     # #333: a Richter or Maria body runs their whole player code, more than an Alucard body: the
-    # bar is the frame's budget (p99 under 200 of 263 scanlines, as crowd_four_in_the_hall), not 5%
+    # bar is the frame's budget (p99 under 200 of 263 scanlines), not 5%
     run.expect(mixed["scanlines_p99"] < 200, "each frame fits with room to spare (p99 under 200 of 263 scanlines)",
                mixed=mixed["scanlines_p99"], alucards=base["scanlines_p99"])
 

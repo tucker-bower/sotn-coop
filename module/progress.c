@@ -114,7 +114,8 @@ static bool Emit(u8 type, u16 a, u32 b) {
 bool ProgressEmit(u8 type, u16 a, u32 b) { return Emit(type, a, b); }
 
 static bool IsExcluded(s32 i) {
-    return i == FLAG_NO1_WEATHER || i == FLAG_NO1_BIRD_CYCLE || i == FLAG_PROLOGUE_COMPLETE || i >= FLAG_ULT_OWN;
+    return i == FLAG_NO1_WEATHER || i == FLAG_NO1_BIRD_CYCLE || i == FLAG_PROLOGUE_COMPLETE ||
+           (i >= FLAG_ULT_OWN && g_CoopLink.build == BUILD_ULTIMATE); // retail shares them, as any flag
 }
 
 static bool IsCounter(s32 i) {
@@ -125,8 +126,9 @@ static u8 MergeFlag(s32 i, u8 mine, u8 theirs) {
     if (IsCounter(i)) {
         return mine > theirs ? mine : theirs;
     }
-    if (i == FLAG_ULT_GODSPEED) { // found by the partner: here it arrives switched on, as a relic
-        // does (func_800FE044); switching it off or on is each player's own
+    // SOTN Ultimate's God Speed Shoes: found by the partner, here they arrive switched on, as a relic
+    // does (func_800FE044); switching them off or on is each player's own. (On retail, a flag.)
+    if (i == FLAG_ULT_GODSPEED && g_CoopLink.build == BUILD_ULTIMATE) {
         return (theirs & RELIC_FLAG_FOUND) && !(mine & RELIC_FLAG_FOUND) ? mine | RELIC_FLAG_FOUND | RELIC_FLAG_ACTIVE
                                                                             : mine;
     }

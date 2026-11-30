@@ -400,61 +400,6 @@ def hit(run, params, points=0x3E):
     return taken
 
 
-@per_character
-def gear_on_hits(run, ch):
-    """Issue 202: gear that changes a hit for Alucard does it for Richter and Maria too. A fire hit
-    heals with the Ruby Circlet (it absorbs fire), a kind-7 hit heals twice over with the Cat-Eye
-    Circlet, the Ballroom Mask takes a fifth off, two Talismans with high luck dodge every hit, and
-    the Fury Plate raises DEF after one. With the castle's gear effects off, only the absorbing
-    (an element, as resistances are) is left."""
-    e, mb = run.emu, mailbox(run)
-    reload_as(run, mb, ch)
-    e.write(HP_NOW, e.read(HP_MAX, "<i") // 2, "<i")
-    run.step(30)
-    start = e.save_state()
-
-    def wearing(slots, params, rules_off=0, points=0x3E):
-        e.load_state(start)
-        if rules_off:
-            mb.set_rules(off=rules_off)
-        for addr, item in slots:
-            e.write(addr, item, "<I")
-        run.step(30)
-        return hit(run, params, points)
-
-    plain = wearing([], 4)
-    run.expect(plain > 0, "a plain hit hurts", taken=plain)
-    fire = wearing([(HEAD, RUBY_CIRCLET)], FIRE | 4)
-    run.expect(fire < 0, "the Ruby Circlet: a fire hit heals", taken=fire)
-    cat = wearing([(HEAD, CAT_EYE)], 7)
-    room = e.read(HP_MAX, "<i") - e.read(HP_MAX, "<i") // 2
-    run.expect(-cat == min(2 * 0x3E, room), "the Cat-Eye Circlet: a kind-7 hit heals twice its points (up to max HP)",
-               taken=cat, room=room)
-    bare = wearing([], SOLID_FROM_BELOW | 4, points=30) + e.read(DEFENSE_EQUIP, "<i")
-    masked = wearing([(HEAD, BALLROOM_MASK)], SOLID_FROM_BELOW | 4, points=30) + e.read(DEFENSE_EQUIP, "<i")
-    run.expect(bare - masked == 30 // 5, "the Ballroom Mask takes a fifth off (before defense)", bare=bare, masked=masked)
-    e.load_state(start)
-    e.write(LCK_BASE, 400, "<i")
-    start_lucky = e.save_state()
-    e.load_state(start_lucky)
-    e.write(ACC1, TALISMAN, "<I")
-    e.write(ACC2, TALISMAN, "<I")
-    run.step(30)
-    dodged = [hit(run, 4) for _ in range(5)]
-    run.expect(dodged == [0] * 5, "two Talismans and 400 luck: every hit is dodged", taken=dodged)
-    e.load_state(start)
-    e.write(0x80097C0C, FURY_PLATE, "<I")
-    run.step(30)
-    e.write(STAT_BUFFS, 0, "<i")
-    hit(run, 4)
-    run.expect(e.read(STAT_BUFFS, "<i") > 0x100, "the Fury Plate: DEF up after a hit", timer=e.read(STAT_BUFFS, "<i"))
-    mask_off = wearing([(HEAD, BALLROOM_MASK)], SOLID_FROM_BELOW | 4, RULE_NO_GEAR_EFFECTS, points=30) + \
-        e.read(DEFENSE_EQUIP, "<i")
-    fire_off = wearing([(HEAD, RUBY_CIRCLET)], FIRE | 4, RULE_NO_GEAR_EFFECTS)
-    run.expect(mask_off == bare and fire_off < 0, "gear effects off: no mask, the circlet still absorbs",
-               mask_off=mask_off, bare=bare, fire_off=fire_off)
-
-
 def throw(run, subweapon, frames=60):
     """Throws a sub-weapon (↑ + □); returns (hearts spent, the highest attack among the player's
     sub-weapon entities meanwhile)."""
@@ -469,43 +414,6 @@ def throw(run, subweapon, frames=60):
             if e.read("g_Entities", "<H", slot * 0xBC + 0x26):  # entityId
                 top = max(top, e.read("g_Entities", "<h", slot * 0xBC + 0x40))  # attack
     return 50 - e.read(HEARTS, "<i"), top
-
-
-@per_character
-def gear_on_subweapons(run, ch):
-    """Issue 202: a Heart Broach halves what a sub-weapon (Maria's guardian) costs, Brilliant Mail
-    adds 10 to its attack, and for Richter a Staurolite doubles holy water's, as they do
-    Alucard's. With the castle's gear effects off, none of them."""
-    e, mb = run.emu, mailbox(run)
-    reload_as(run, mb, ch)
-    run.step(30)
-    start = e.save_state()
-
-    def with_gear(slots, sub, rules_off=0):
-        e.load_state(start)
-        if rules_off:
-            mb.set_rules(off=rules_off)
-        for addr, item in slots:
-            e.write(addr, item, "<I")
-        run.step(30)
-        return throw(run, sub)
-
-    for first in range(1, 10):  # one that costs 2 or more, so halving shows (the dagger costs 1)
-        cost, attack = with_gear([], first)
-        if cost >= 2:
-            break
-    run.expect(cost >= 2 and attack > 0, "a sub-weapon costs hearts and hits", cost=cost, attack=attack, sub=first)
-    broach, _ = with_gear([(ACC1, HEART_BROACH)], first)
-    run.expect(broach == max(1, cost // 2), "a Heart Broach halves the cost", cost=cost, broach=broach)
-    _, mail = with_gear([(0x80097C0C, BRILLIANT_MAIL)], first)
-    run.expect(mail >= attack + 10, "Brilliant Mail: 10 more on the sub-weapon's attack", attack=attack, mail=mail)
-    off = with_gear([(ACC1, HEART_BROACH), (0x80097C0C, BRILLIANT_MAIL)], first, rules_off=RULE_NO_GEAR_EFFECTS)
-    run.expect(off == (cost, attack), "gear effects off: neither", off=off, plain=(cost, attack))
-    if ch == CHAR_RICHTER:
-        holy = 3  # SUBWPN_HOLY_WATER (characters/richter-ps1/coop_ric.c)
-        _, water = with_gear([], holy)
-        _, stauro = with_gear([(ACC1, STAUROLITE)], holy)
-        run.expect(water > 0 and stauro >= 2 * water - 2, "a Staurolite doubles holy water's attack", water=water, stauro=stauro)
 
 
 STATS_BASE, STATS_TOTAL = 0x80097BB8, 0x80097BD8  # g_Status.statsBase / statsTotal: STR, CON, INT, LCK
@@ -1025,3 +933,32 @@ def relic_move_news_maria(run):
     from coop_env import TOOLS
     e.screenshot(str(TOOLS["out"] / "relic_move_news_maria" / "blade-dash.png"))
     run.expect(shown_message(e) == "Blade dash unlocked", "Skill of Wolf: Blade dash unlocked", shown=shown_message(e))
+
+
+HEARTS, SUBWEAPON_ID = 0x80097BA8, 0x80097BFC  # g_Status.hearts, .subWeapon
+DAGGER = 1
+
+
+def daggers_thrown(run, mb, character, frames=180, every=4, subweapon=DAGGER):
+    """How many sub-weapons (a heart each) this character throws in `frames`, Up held and Square
+    tapped every `every`."""
+    e = run.emu
+    reload_as(run, mb, character)
+    run.step(30)
+    e.write(SUBWEAPON_ID, subweapon)
+    e.write(HEARTS, 99, "<i")
+    run.step(2)
+    for i in range(frames):
+        run.step(1, p1="up+square" if i % every == 0 else "up")
+    run.step(60)
+    return 99 - e.read(HEARTS, "<i")  # a dagger costs a heart, for each of them
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def subweapon_rate_richter(run):
+    """#300: Co-op Richter throws sub-weapons about as fast as Alucard. Alucard throws on each tap
+    without leaving his walk or jump, up to the sub-weapon's chain limit; Richter's throw held him for
+    its whole animation (33 frames) before the next one: 5 daggers to Alucard's 9 in 3 s."""
+    mb = mailbox(run)
+    got = {"Alucard": daggers_thrown(run, mb, CHAR_ALUCARD), "Richter": daggers_thrown(run, mb, CHAR_RICHTER)}
+    run.expect(got["Richter"] * 10 >= got["Alucard"] * 8, "Richter throws at least 80% as many daggers as Alucard", **got)

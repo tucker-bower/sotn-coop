@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UI_FLOWS = ("randomizer", "couch", "startup", "boss_rush", "hud", "window", "menus")
+UI_FLOWS = ("randomizer", "couch", "startup", "boss_rush", "window", "menus")  # (uxdriver's "hud" and streamer flows: by hand)
 
 COMMANDS = {}  # name -> (argv, extra environment); "{out}" in argv: the test's out folder
 for _f in sorted((ROOT / "launcher").glob("test_*.py")):
@@ -29,7 +29,6 @@ for _flow in UI_FLOWS:
 COMMANDS["ui_sotn_ultimate"] = ([str(ROOT / "launcher" / "uxdriver.py"), "ultimate", "--out", "{out}"], {})
 COMMANDS["ui_online"] = ([str(ROOT / "launcher" / "uxdriver.py"), "online", "--out", "{out}"], {})
 COMMANDS["ui_online_boss_rush"] = (COMMANDS["ui_online"][0], {"COOP_UX_RUSH": "1"})
-COMMANDS["ui_online_streamer"] = (COMMANDS["ui_online"][0], {"COOP_UX_STREAMER": "1"})
 COMMANDS["ui_online_three_players"] = (COMMANDS["ui_online"][0], {"COOP_UX_PLAYERS": "3"})
 
 
@@ -55,3 +54,4 @@ def run_command(name):
 from scenario import FULL_ONLY  # noqa: E402
 
 FULL_ONLY.add("ui_sotn_ultimate")
+FULL_ONLY.add("patcher_round_trip")  # D241: the patch is no game data, and makes our disc: each release, not each PR

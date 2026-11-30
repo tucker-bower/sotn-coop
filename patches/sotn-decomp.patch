@@ -654,10 +654,23 @@ index 4fd8301..aef4fe3 100644
              if (!isPrologueTimeStopped || (entity->flags & FLAG_UNK_10000)) {
                  entity->pfnUpdate(entity);
 diff --git a/src/ric/pl_collision.c b/src/ric/pl_collision.c
-index 17a7d39..b97288d 100644
+index 17a7d39..54cfc4c 100644
 --- a/src/ric/pl_collision.c
 +++ b/src/ric/pl_collision.c
-@@ -174,10 +174,16 @@ bool RicCheckInput(s32 checks) {
+@@ -170,14 +170,29 @@ bool RicCheckInput(s32 checks) {
+             return true;
+         }
+     }
++#ifdef COOP_RIC
++    extern s32 RicDoSubweapon();
++    // #300: another sub-weapon mid-throw, as Alucard throws one on each tap (DRA func_8010EB5C):
++    // once the last throw's 4 frames are past, up to the sub-weapon's chain limit
++    if (g_Player.unk46 == 3 && checks & CHECK_ATTACK && !g_Player.timers[PL_T_10] &&
++        (g_Player.padTapped & PAD_SQUARE) && RicDoSubweapon() == 0) {
++        return true;
++    }
++#endif
+     if (g_Player.unk46) {
          return false;
      }
      if (checks & CHECK_CRASH && (g_Player.padTapped & PAD_TRIANGLE) &&

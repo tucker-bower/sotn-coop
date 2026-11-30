@@ -975,7 +975,15 @@ static void CommandUpdate(void) {
         s_CardCmd = *c;
         g_CoopLink.cardResult = 0;
         CardSaveStart();
-        CoopMessage("Partner is saving"); // this game freezes while its card is written
+        // A coffin restores the saver's HP and MP (DRA 62DEC.c); the castle's rule, this player's too.
+        // Not a fallen player's: reviving is the revive rules' (#301)
+        if (RULE_OFF(RULE_SAVE_HEALS) && g_Status.hp > 0) {
+            g_Status.hp = g_Status.hpMax;
+            g_Status.mp = g_Status.mpMax;
+            CoopMessage("Your partner's save healed you");
+        } else {
+            CoopMessage("Partner is saving"); // this game freezes while its card is written
+        }
         break;
     case CMD_GAME_OVER:
         s_AllowGameOver = true;

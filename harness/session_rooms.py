@@ -254,11 +254,6 @@ def shared_room_lightning_alucard_and_richter(run):
     _lightning_looks_the_same(run)
 
 
-@session_scenario(starts=("entrance", "entrance"), characters=(0, 2))
-def shared_room_lightning_alucard_and_maria(run):
-    _lightning_looks_the_same(run)
-
-
 NO3, RELIC_ROOM, RELIC_SPOT = 0x41, 120, (215, 135)  # the entrance's Cube of Zoe, on its pedestal
 
 

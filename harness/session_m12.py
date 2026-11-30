@@ -100,16 +100,16 @@ STAGE_IDS = {"nz0": 0x0C, "lib": 0x02, "dai": 0x06, "cen": 0x08, "top": 0x0B, "d
 # name: (base start, stage, entity layout, entity x, y, which side A comes from, the castle flag
 # that marks the scene seen: include/castle_flags.h; it's cleared in both games first)
 ROOM_SCENES = {
-    "maria_alchemy_lab": ("Alchemy Laboratory", "nz0", 15, 128, 128, "left", 0x85),  # MET_MARIA_IN_NZ0
+    # (Maria in the Alchemy Laboratory went with D241: session_ultimate's psp_dub_scene_together plays it)
 }
 
 
-def scene_room(stage, layout):
+def scene_room(stage, layout, root=DECOMP):
     """(room id: its offset in the stage's room table, its map cell) of the room using this entity
-    layout."""
+    layout (root: the tree whose stages these are; SOTN Ultimate's rebuilt some)."""
     import json
-    lists = json.loads((DECOMP / "assets" / "st" / stage / "entity_layouts.json").read_text())["indices"]
-    rooms = json.loads((DECOMP / "assets" / "st" / stage / "rooms.json").read_text())
+    lists = json.loads((root / "assets" / "st" / stage / "entity_layouts.json").read_text())["indices"]
+    rooms = json.loads((root / "assets" / "st" / stage / "rooms.json").read_text())
     for i, r in enumerate(rooms):  # a room's entityLayoutId picks an entity list through "indices"
         if lists[r["entityLayoutId"]] == layout:
             return i * 8, (r["left"], r["top"])

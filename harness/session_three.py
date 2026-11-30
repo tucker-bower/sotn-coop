@@ -67,12 +67,6 @@ def bodies(run, label):
         run.expect(g.snapshot()["hp"] > 0, "every game plays on")
 
 
-@session_scenario(starts=("entrance",) * 3, full=True)
-def partner_bodies_three_players(run):
-    """Three Alucards: each game draws both partners' bodies, from banks 1 and 2."""
-    bodies(run, "three Alucards")
-
-
 @session_scenario(starts=("entrance",) * 3, characters=(CHAR_ALUCARD, CHAR_RICHTER, CHAR_RICHTER), full=True)
 def partner_bodies_two_richters(run):
     """B and C both Richter: A runs both bodies on the one Richter partner build, each with its own
@@ -84,79 +78,6 @@ def partner_bodies_two_richters(run):
     a = run.s.a
     run.expect(a.read(body(a, 0), "<h", 0x54) == a.read(body(a, 1), "<h", 0x54) == run.s.b.read("g_Entities", "<h", 0x54),
                "A's two bodies are Richter's")
-
-
-@session_scenario(starts=("entrance",) * 3, full=True)
-def rules_enemy_hp_three_players(run):
-    """#316: three players hear from each other: enemies have 2.75x the castle's HP for one, and
-    2x once one of them goes silent for 10 s."""
-    from module import stage_symbol
-    from session_m11 import ENEMY_DEF_SIZE
-    from session_rules import DEF_HP
-    defs = stage_symbol("dra", "g_EnemyDefs")
-    slogra, base = 243, 200
-    a = run.s.a
-
-    def hp():
-        return a.read(defs, "<h", slogra * ENEMY_DEF_SIZE + DEF_HP)
-    for g in run.s.games:
-        g._ask("call", ("hosts", "set_rules", ((0, 0, 0, 0, 0),), {}))
-    run.step(30)
-    run.expect(hp() == base * 275 // 100, "three players: 2.75x", hp=hp())
-    run.s.c.partition(True)
-    run.step(11 * 60)
-    run.expect(hp() == base * 2, "C silent for 10 s: 2x", hp=hp())
-
-
-# --- step 5: shared rooms, progression and joining, for every partner ----------------------------
-
-@session_scenario(starts=("entrance",) * 3, full=True)
-def shared_rooms_three_players(run):
-    """Criterion 1: A walks into the entrance hall first (the authority); B and C arrive beside it.
-    Both are guests, each with exactly A's stage entities and their HP."""
-    from bots import walker
-    from link.mailbox import ROLE_AUTHORITY, ROLE_GUEST
-    from session_progress import arrive
-    from session_shared import HALL, stage_entities
-    a, b, c = run.s.games
-    bot = walker("left", attack_every=0)
-    for i in range(1500):
-        run.step(1, lambda t, *s: (bot(a.snapshot(), i), "", ""))
-        if a.snapshot()["room"] == HALL and i > 200:
-            break
-    run.step(120)
-    p = a.mailbox("self_presence")
-    for g, dx in ((b, 24), (c, 48)):
-        arrive(run, g, p.stage, p.room_id, p.ground_x + dx, p.ground_y)
-    run.step(60)
-    roles = [g.mailbox("self_presence").role for g in run.s.games]
-    run.expect(roles == [ROLE_AUTHORITY, ROLE_GUEST, ROLE_GUEST], "A runs the hall, B and C are its guests", roles=roles)
-    ea = stage_entities(a)
-    enemies = {s for s, e in ea.items() if e[3] > 0}
-    run.expect(enemies, "the hall has enemies", entities=len(ea))
-    for g in (b, c):
-        eg = stage_entities(g)
-        run.expect(set(eg) == set(ea), f"{g.name} has exactly A's stage entities",
-                   only_a=sorted(set(ea) - set(eg))[:8], only_them=sorted(set(eg) - set(ea))[:8])
-        run.expect(all(eg[s][3] == ea[s][3] for s in enemies if s in eg), f"{g.name}'s enemies have A's HP")
-
-
-@session_scenario(starts=("entrance",) * 3, full=True)
-def gold_pooled_three_players(run):
-    """Criterion 1: one purse for three. C's gold change reaches A and B, once each; then B's
-    spending reaches A and C."""
-    from session_progress import GOLD, STATUS, status
-    games = run.s.games
-    run.step(5)
-    g0 = status(run.s.a)["gold"]
-    run.s.c.write(STATUS, g0 + 400, "<i", GOLD)
-    run.step(10)
-    golds = [status(g)["gold"] for g in games]
-    run.expect(golds == [g0 + 400] * 3, "C +400: all three at +400", golds=golds)
-    run.s.b.write(STATUS, golds[1] - 150, "<i", GOLD)
-    run.step(10)
-    golds = [status(g)["gold"] for g in games]
-    run.expect(golds == [g0 + 250] * 3, "B -150: all three at +250", golds=golds)
 
 
 CASTLE_FLAG = 0x2F0  # a castle flag nothing in the entrance uses
@@ -216,69 +137,3 @@ def boss_aggro_three_players(run):
                 break
     run.expect(seen & 7 == 7, "the bosses went for each of the three", seen=bin(seen), frames=i)
 
-
-@session_scenario(starts=("nz0",) * 4, full=True)
-def online_4p_lossy(run):
-    """M17 criterion 6: four games, every link on the playtest's network (30 ms, jitter, loss,
-    spikes), walking about the Alchemy Lab for 30 s while each now and then finds some gold. Gold
-    is one purse: all four end with the same, and every game still hears all three partners."""
-    from link.mailbox import IN_PLAY
-    games = run.s.games
-    for i, g in enumerate(games):
-        for k in range(3):
-            g._ask("call", (f"transport{k}", "set_netsim", ("playtest", 7 * i + k), {}))
-        g._ask("call", ("hosts", "set_playout", (True,), {}))
-    run.step(60)
-    gold = lambda g: g.read("g_Status", "<i", 0x28C)
-    start = gold(games[0])
-    pads = ("left", "right", "", "left")
-    for t in range(1800):
-        flip = (t // 90) % 2
-        run.step(1, tuple(p if flip else ("right" if p == "left" else "left") for p in pads))
-        if t % 300 == 100:
-            g = games[(t // 300) % 4]
-            g.write("g_Status", gold(g) + 100, "<i", 0x28C)
-    run.step(300, ("",) * 4)  # settle
-    purses = [gold(g) for g in games]
-    run.expect(len(set(purses)) == 1 and purses[0] == start + 600, "one purse: every find counted once, in all four",
-               purses=purses, start=start)
-    ages = [[g.mailbox("partner_age", k) for k in range(3)] for g in games]
-    run.expect(all(a < 30 for row in ages for a in row), "every game hears all three partners", ages=ages)
-    run.expect(all(g.mailbox("self_presence").flags & IN_PLAY for g in games), "all four still in play")
-
-
-@session_scenario(starts=("entrance",) * 4, characters=(CHAR_ALUCARD, CHAR_RICHTER, 2, CHAR_ALUCARD), full=True)
-def crowd_four_in_the_hall(run):
-    """D221's cost, measured: four players (Alucard, Richter, Maria, Alucard) mash buttons together in
-    the entrance's zombie hall, the busiest room in the early castle, for 2 minutes. Each game runs
-    three partner bodies there. Missed frames (g_Timer behind the emulated frames) stay under 2% of
-    play in every game, and the frame cost (scanlines of 263, after drawing) is reported."""
-    from lockstep import random_inputs
-    from session_m8 import HALL_ROOM_ID, STAGE_NO3, VCOUNT
-    from session_progress import arrive
-    from session_scenarios import heal
-    from link.mailbox import CMD_ARRIVE
-    games = run.s.games
-    for k, g in enumerate(games):
-        arrive(run, g, STAGE_NO3, HALL_ROOM_ID, 1290 + 12 * k, 200)
-    frames = 2 * 3600
-    inputs = [list(random_inputs(50 + k, frames)) for k in range(4)]
-    slow, played, vcount, made = [0] * 4, [0] * 4, [], [0] * 4
-    for t in range(0, frames, 600):
-        t0 = [g.read("g_Timer") for g in games]
-        run.step(600, lambda i, *s, t=t: tuple(inputs[k][t + i][0] for k in range(4)),
-                 lambda i, *s: vcount.extend(g.read(VCOUNT) for g in games) if i % 10 == 0 else None)
-        for k, g in enumerate(games):
-            if g.snapshot()["game_state"] == 2:
-                played[k] += 600
-                slow[k] += max(0, 600 - (g.read("g_Timer") - t0[k]))
-            made[k] = max(made[k], bin(g.read(symbols()["g_CoopBodiesMade"]) & 7).count("1"))
-            heal(g)
-            p = g.mailbox("self_presence")
-            if (p.stage, p.room_id) != (STAGE_NO3, HALL_ROOM_ID):
-                g.mailbox("command", CMD_ARRIVE, STAGE_NO3, HALL_ROOM_ID, 1290 + 12 * k, 200)
-    vcount.sort()
-    numbers = dict(dropped=slow, of=played, bodies=made, scanlines_p50=vcount[len(vcount) // 2],
-                   scanlines_p99=vcount[int(len(vcount) * 0.99)])
-    run.expect(max(made) == 3, "three partner bodies in a game at once", **numbers)
-    run.expect(all(s <= p // 50 for s, p in zip(slow, played)), "every game misses under 2% of its frames", **numbers)

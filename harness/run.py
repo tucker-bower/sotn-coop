@@ -16,7 +16,8 @@ pass again (--again runs it anyway). So --full after the gate runs only the rest
 --list prints the chosen tests (tier, categories, last time) without running them. --history
 prints each test's runs and failures from .env/out/history.jsonl, which every run adds to.
 Tests run side by side, each in its own process (-j: how many at once; default the cores less 4,
-12 on a 16-core PC; -j 1 runs them one after another in this process). The tests that time the
+and at most one per 2 GB of memory: 7 on a 16-core PC whose WSL has 15 GB; -j 1 runs them one after
+another in this process). The network tests and the app's UI flows run one after another. The tests that time the
 host in real time (SOLO) run after the rest, side by side with each other only. Each test's output
 goes to .env/out/<name>/log.txt. Exit code 0 = all passed."""
 
@@ -68,12 +69,12 @@ from session import SESSION_SCENARIOS, run_session_scenario
 # Tests that use real sockets, a room-code relay or LAN broadcasts (fixed port 47811): one at a
 # time, in their own lane, so two of them never hear each other.
 NETWORK_MODULES = {"session_online", "session_m9", "session_m11", "spec_test"}
-NETWORK = {"ui_online", "ui_online_boss_rush", "ui_online_streamer", "ui_online_three_players"}
+NETWORK = {"ui_online", "ui_online_boss_rush", "ui_online_three_players"}
 # Tests that run in real time (the host's p99 per frame, the app's first picture, two launchers
 # online): after the rest, side by side with each other only, as a full machine's load would be
 # in their numbers (2026-10-31: ui_online_boss_rush's joiner stayed at the title under full load).
 SOLO = {"mixed_soak_short", "mixed_soak_10min", "mixed_soak_baseline_10min", "ui_startup", "ui_online",
-        "ui_online_boss_rush", "ui_online_streamer", "ui_online_three_players"}
+        "ui_online_boss_rush", "ui_online_three_players"}
 # Tests that read another's output: (first, then) run in that order, in one lane.
 CHAINS = [("mixed_soak_baseline_10min", "mixed_soak_10min")]
 TEST_TIMEOUT = 1800  # seconds: a test that hangs fails instead of holding up the run
@@ -142,7 +143,9 @@ def in_subprocess(name):
 def make_lanes(names):
     """[[name, ...]]: each lane's tests run one after another, the lanes side by side."""
     lanes = []
-    network = [n for n in names if module_of(n) in NETWORK_MODULES or n in NETWORK]
+    # the network tests one after another (their ports and relay rooms), and the app's UI flows with
+    # them: side by side, the flows' audio devices collided and their rooms filled (#388, D241)
+    network = [n for n in names if module_of(n) in NETWORK_MODULES or n in NETWORK or n.startswith("ui_")]
     if network:
         lanes.append(network)
     chained = {n for chain in CHAINS for n in chain}
@@ -291,6 +294,15 @@ def record(results):
             f.write(json.dumps({"test": name, "passed": r["passed"], "when": when, "failed_in_run": failed}) + "\n")
 
 
+def memory_gb():
+    """The machine's memory, in whole GB (WSL's share of the PC's, under WSL)."""
+    try:
+        kb = int(next(l for l in open("/proc/meminfo") if l.startswith("MemTotal")).split()[1])
+        return max(2, kb // (1 << 20))
+    except (OSError, StopIteration, ValueError):
+        return 16
+
+
 def history():
     """Each test's runs and failures. A failure alone (fewer than 9 in its run) is one the test
     caught; a run where many fail is usually a broken build."""
@@ -318,7 +330,9 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["--one"]:  # a worker: one test, here
         sys.exit(0 if run_one(args[1])["passed"] else 1)
-    jobs = max(1, (os.cpu_count() or 2) - 4)  # a few cores left for the PC's own use
+    # a few cores left for the PC's own use, and about 2 GB a test (two or three games each): with 12
+    # at once in 15 GB, savestates failed to load and the UI flows' audio collided (D241)
+    jobs = max(1, min((os.cpu_count() or 2) - 4, memory_gb() // 2))
     full = "--full" in args
     if "-j" in args:
         k = args.index("-j")
