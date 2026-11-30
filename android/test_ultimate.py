@@ -48,10 +48,10 @@ def disc_in(serial, files):
     """Files into the app's discs folder, one at a time: each upload is deleted once copied."""
     for f in files:
         name = Path(f).name
-        tp.adb(serial, "push", str(f), f"{tp.TMP}/{name}")
-        tp.adb(serial, "shell", "chmod", "644", f"{tp.TMP}/{name}")
-        tp.as_app(serial, f"cp '{tp.TMP}/{name}' '{tp.PRIV}/discs/{name}'")
-        tp.adb(serial, "shell", "rm", "-f", f"{tp.TMP}/{name}")
+        tp.adb(serial, "push", str(Path(f).resolve()), f"{tp.TMP}/{name}")  # (adb pushes a symlink as one)
+        tp.adb(serial, "shell", f"chmod 644 '{tp.TMP}/{name}'")  # (adb shell joins its words: a quoted name)
+        tp.as_app(serial, f'cp "{tp.TMP}/{name}" "{tp.PRIV}/discs/{name}"')  # (as_app quotes it in single quotes)
+        tp.adb(serial, "shell", f"rm -f '{tp.TMP}/{name}'")
 
 
 def main():

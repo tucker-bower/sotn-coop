@@ -1022,14 +1022,17 @@ def _ultimate(pg):
         for g in library.discs(d.launcher.settings):
             library._drop_image(g)
 
-    to_mods = [("screen", "Home"), *[("key", pg.K_DOWN)] * 4, ("key", pg.K_RETURN), ("screen", "Mods")]
+    from platform_android import ANDROID
+    to_mods = [("screen", "Home"), *[("key", pg.K_DOWN)] * (3 if ANDROID else 4),  # (Android has no Couch)
+               ("key", pg.K_RETURN), ("screen", "Mods")]
     return [
         *first_run(pg), ("call", discs),
         *to_mods, ("key", pg.K_DOWN), ("key", pg.K_RETURN),  # New mod preset
         ("screen", "New mod preset"), ("key", pg.K_DOWN), ("key", pg.K_RETURN),  # SOTN Ultimate: on
         ("shot", "ultimate-on"), ("key", pg.K_UP), ("key", pg.K_RETURN),  # Build
         ("screen", "Name your mod preset"), ("shot", "name-it"), ("key", pg.K_RETURN),
-        ("until", lambda d: d.heading == "Mods", 200000), ("shot", "mods-with-ultimate"),
+        # made: back to Mods; not (a message says why): back to the builder
+        ("until", lambda d: d.heading in ("Mods", "New mod preset"), 200000), ("shot", "mods-with-ultimate"),
         ("expect", made, "SOTN Ultimate is made, checked and ready"),
         ("expect", kept, "and only the co-op disc is kept"),
         ("key", pg.K_ESCAPE),

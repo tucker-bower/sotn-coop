@@ -40,7 +40,8 @@ def run_command(name):
     out = TOOLS["out"] / name
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    with tempfile.TemporaryDirectory(prefix="coop-test-", ignore_cleanup_errors=True) as data:
+    # on disk, beside the evidence: a flow's data holds disc images (SOTN Ultimate's: 1.4 GB), never /tmp (RAM)
+    with tempfile.TemporaryDirectory(prefix="coop-test-", dir=TOOLS["out"], ignore_cleanup_errors=True) as data:
         env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", COOP_DATA=data, **extra)
         p = subprocess.run([sys.executable] + [a.replace("{out}", str(out / "flow")) for a in argv], env=env,
                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

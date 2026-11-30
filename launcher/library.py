@@ -278,7 +278,10 @@ def download_ass(progress=None, opener=None):
     url = __import__("os").environ.get("COOP_ASS_URL") or ASS["url"]  # tests: a local server
     req = urllib.request.Request(url, headers={"User-Agent": "sotn-coop"})
     try:
-        with (opener or urllib.request.urlopen)(req, timeout=20) as r:
+        if not opener:  # the system's roots and certifi's: Android's Python has no CA store of its own (issue 351)
+            from link.tls import context
+            opener = lambda q, timeout: urllib.request.urlopen(q, timeout=timeout, context=context())  # noqa: E731
+        with opener(req, timeout=20) as r:
             data = bytearray()
             while True:
                 chunk = r.read(1 << 16)

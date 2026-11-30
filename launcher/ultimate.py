@@ -131,7 +131,12 @@ def _download(url, sha256, size_hint, progress, what, opener=None):
     req = urllib.request.Request(url, headers={"User-Agent": "sotn-coop"})
     data = bytearray()
     try:
-        with (opener or urllib.request.urlopen)(req, timeout=30) as r:
+        if opener:
+            r = opener(req, timeout=30)
+        else:  # the system's roots and certifi's: Android's Python has no CA store of its own (issue 351)
+            from link.tls import context
+            r = urllib.request.urlopen(req, timeout=30, context=context())
+        with r:
             total = int(r.headers.get("Content-Length") or size_hint or 0)
             while True:
                 chunk = r.read(1 << 16)
