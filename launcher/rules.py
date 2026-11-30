@@ -11,7 +11,7 @@ them are zero, so a game with no rules set plays the same.
 from link.mailbox import (OPT_NO_AIR_JUMPS, OPT_NO_ALUCARD_STATS, OPT_NO_GROWTH, OPT_NO_RELIC_MOVES, RULE_BAT_CARRY, RULE_NO_BOSS_PULL,
                           RULE_NO_FAERIE_REVIVE, RULE_NO_FAMILIARS, RULE_NO_GEAR_EFFECTS, RULE_NO_MAP_TELEPORT, RULE_NO_NEAR_TARGET,
                           RULE_NO_OFFHAND, RULE_NO_REVIVE, RULE_NO_SCENE_PULL, RULE_NO_SHARED_GOLD,
-                          RULE_NO_SHARED_LEVEL)
+                          RULE_NO_SHARED_LEVEL, RULE_SAVE_HEALS)
 
 # (id, label, hint, default, min, max, step): a slider, in %. Shown only when the difficulty is
 # Custom (#316): the others set them.
@@ -30,6 +30,8 @@ TOGGLES = (
     ("shared_level", "Shared level", "You level up together.",
      True, RULE_NO_SHARED_LEVEL),
     ("shared_gold", "Shared gold", "You share one purse.", True, RULE_NO_SHARED_GOLD),
+    ("save_heals", "Partner's save heals you", "When your partner saves at a coffin, your HP and MP are restored too.",
+     False, 0),
     ("revive", "Revive at your partner", "If you fall, you come back next to your partner.",
      True, RULE_NO_REVIVE),
     ("faerie_revive", "Partner's faerie revives", "A faerie with a Life Apple revives either of you.",
@@ -102,7 +104,7 @@ DEFAULTS = {"difficulty": "Medium", "max_players": 2, **{s[0]: s[3] for s in SLI
 # The settings screen's groups, in order: (heading, the rules under it)
 GROUPS = (
     ("Balance", ("enemy_hp_player_pct", "taken_pct", "exp_pct", "aggro")),
-    ("Sharing", ("shared_level", "shared_gold")),
+    ("Sharing", ("shared_level", "shared_gold", "save_heals")),
     ("Falling and reviving", ("revive", "faerie_revive")),
     ("Staying together", ("boss_pull", "scene_pull", "map_teleport", "near_target")),
     ("Richter and Maria", ("growth", "alucard_stats", "relic_moves", "air_jumps", "offhand", "familiars", "gear_effects")),
@@ -194,6 +196,8 @@ def encode(rules):
             off |= bit
     if rules["bat_carry"]:
         off |= RULE_BAT_CARRY
+    if rules["save_heals"]:
+        off |= RULE_SAVE_HEALS
 
     def pct(key):
         return 0 if rules[key] == DEFAULTS[key] else rules[key]

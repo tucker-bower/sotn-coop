@@ -396,6 +396,7 @@ typedef struct {
 #define RULE_NO_FAMILIARS 0x200     // Richter and Maria: no familiars
 #define RULE_BAT_CARRY 0x400        // on, unlike the others: a partner can hang onto the bat (carry.c)
 #define RULE_NO_GEAR_EFFECTS 0x800  // Richter and Maria: Healing Mail, Blood Cloak do nothing for them (character.c, progress.c)
+#define RULE_SAVE_HEALS 0x1000      // on when set: a partner's save at a coffin restores this player's HP and MP too (arrive.c, #301)
 #define RULE_OVERLAY_MASK 0xFF000000
 #define OPT_NO_GROWTH 0x01000000      // Richter and Maria: no levels
 #define OPT_NO_RELIC_MOVES 0x02000000 // Richter and Maria: every move from the start (#168)

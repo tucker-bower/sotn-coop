@@ -11,6 +11,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 
+from link import mailbox  # noqa: E402
+
 failures = []
 
 
@@ -37,7 +39,9 @@ def main():
     table = re.search(r"PLAYERS_HP\[\] = \{([^}]*)\}", boss)
     check(table and tuple(int(x) for x in table.group(1).split(",")) == rules.PLAYERS_HP, "the game's table is the same")
     check(rules.DEFAULTS["pvp"] is False and rules.DEFAULTS["remap"] is False, "PvP and the button remap start off")
-    check(all(t[3] for t in rules.TOGGLES if t[0] not in ("pvp", "remap", "bat_carry")), "every other toggle starts on, as the game plays now")
+    check(rules.DEFAULTS["save_heals"] is False and rules.encode({"save_heals": True})[0] & mailbox.RULE_SAVE_HEALS
+          and not rules.encode({})[0] & mailbox.RULE_SAVE_HEALS, "a partner's save heals you only when the castle says so (#301)")
+    check(all(t[3] for t in rules.TOGGLES if t[0] not in ("pvp", "remap", "bat_carry", "save_heals")), "every other toggle starts on, as the game plays now")
     check("stick_spells" not in rules.DEFAULTS and all("stick_spells" not in g[1] for g in rules.GROUPS),
           "Alucard's spells on the right stick aren't a castle rule: each player's, in Your settings")
     check(rules.changed({}) == [], "nothing differs from the defaults")

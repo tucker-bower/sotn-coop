@@ -70,6 +70,27 @@ def save_and_check(run):
 
 
 @session_scenario(starts=("nz0", "entrance"))
+def save_room_heals_partner(run):
+    """The castle rule "Partner's save heals you" (#301): A saves in the coffin, and B's HP and MP
+    are restored too, as the coffin restores A's. Off by default (save_room_real: B's unchanged)."""
+    from link.mailbox import RULE_SAVE_HEALS
+    path = Path(tempfile.mkdtemp(prefix="coop-saveheal-")) / "session.coop"
+    with Session(COOP_DISC, starts=("nz0", "entrance"), session_file=path) as s:
+        sub = SessionRun(s, run.name)
+        a, b = s.a, s.b
+        for g in (a, b):
+            g.host("set_rules", (RULE_SAVE_HEALS, 0, 0, 0, 0, 0))
+        hp_max, mp_max = b.read("g_Status", "<i", 0x240), b.read("g_Status", "<i", 0x250)  # hpMax, mpMax
+        b.write("g_Status", hp_max // 2, "<i", 0x23C)
+        b.write("g_Status", 0, "<i", 0x24C)  # mp
+        sub.step(30)
+        save_in_coffin(sub, s, a, b, path)
+        got = b.read("g_Status", "<i", 0x23C), b.read("g_Status", "<i", 0x24C)
+        run.expect(b.mailbox("card_result") == CARD_OK, "B wrote its own card save", result=b.mailbox("card_result"))
+        run.expect(got == (hp_max, mp_max), "and B's HP and MP are full again", hp_mp=got, max=(hp_max, mp_max))
+
+
+@session_scenario(starts=("nz0", "entrance"))
 def save_room_real(run):
     """M3b criterion 1: A saves in the coffin. A's card and B's card both hold a save for that
     save room, in the same block, each with its own status. B was frozen only while writing.
