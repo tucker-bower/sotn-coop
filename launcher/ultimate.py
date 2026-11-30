@@ -18,7 +18,6 @@ import hashlib
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -45,6 +44,14 @@ def patch_path():
     name = f"sotn-coop-ultimate-{PIN['version']}.bps"
     shipped, built = HERE.parent / "patcher" / name, HERE.parent / ".env" / "ultimate" / "out" / name  # (a checkout)
     return Path(os.environ.get("COOP_ULTIMATE_PATCH") or (shipped if shipped.exists() or not built.exists() else built))
+
+
+def character_patches():
+    """The characters' patches built for co-op Ultimate's game (its g_Status layout): Co-op, Ultimate
+    and Saturn Maria (scripts/build_ultimate.py), shipped in patcher/ beside the disc's patch."""
+    name = f"ultimate-{PIN['version']}-maria"
+    shipped, built = HERE.parent / "patcher" / name, HERE.parent / ".env" / "ultimate" / "out" / "maria"  # (a checkout)
+    return shipped if shipped.exists() or not built.exists() else built
 
 
 def patch_crc():

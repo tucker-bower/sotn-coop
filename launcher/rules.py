@@ -62,8 +62,7 @@ TOGGLES = (
 ULTIMATE = (
     ("ult_dub", "Voices and script", "The PSP's English dub, the PS1's, or the Japanese voices with the PSP script.",
      "psp", (("psp", "PSP", 0), ("ps1", "PS1", 0x08), ("jp", "Japanese", 0x20)), 0x28),
-    ("ult_balance", "Balance", "Saturn: the Saturn's gear and enemies, and for Richter and Maria, every room open and 100 HP. "
-     "PS1: the PS1's, and retail's rules for them.",
+    ("ult_balance", "Balance", "The Saturn's gear and enemies, or the PS1's.",
      "saturn", (("saturn", "Saturn", 0), ("ps1", "PS1", 0x40)), 0x40),
     ("ult_boss_richter", "Richter as a boss", "How Richter looks in the castle's last fight.",
      "ps1", (("ps1", "PS1", 0), ("saturn", "Saturn", 0x01)), 0x01),

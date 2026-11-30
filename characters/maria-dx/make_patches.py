@@ -19,7 +19,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "patcher"))
 import bps  # noqa: E402
 
-ROOT = HERE.parents[1] / ".env/src/sotn-decomp"
+import os  # noqa: E402
+
+# COOP_DECOMP: another tree's build (scripts/build_ultimate.py: SOTN Ultimate's, its g_Status layout)
+ROOT = Path(os.environ.get("COOP_DECOMP") or HERE.parents[1] / ".env/src/sotn-decomp")
 DXC = ROOT / "disks/pspus/PSP_GAME/USRDIR/res/ps"
 BUILD = ROOT / "build/coop"
 SOURCES = {"maria.bin": "PSPBIN/maria.bin", "sd_mar2.spk": "snd_e/SE/sd_mar2.spk"}

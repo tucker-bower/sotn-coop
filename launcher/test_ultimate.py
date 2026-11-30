@@ -166,6 +166,8 @@ for script in ("scripts/build_release.sh", "android/build.sh"):
     text = (HERE.parent / script).read_text()
     check(all(x in text for x in ("patcher/mods/ultimate.json", "ultimate_builder.mjs", "sotn-coop-ultimate-")),
           f"{script} ships the Ultimate pin, the runner and the patch")
+    check("ultimate/out/maria" in text and "-maria" in text and ultimate.character_patches().name in
+          ("maria", f"ultimate-{pin['version']}-maria"), f"{script} ships the Marias built for Ultimate's game, where the launcher looks")
 check("libc++_shared.so" in (HERE.parent / "android/build.sh").read_text(), "the APK carries libc++_shared.so for nodejs-mobile")
 
 print(f"{'FAIL' if failures else 'ok'}: {len(failures)} failed")

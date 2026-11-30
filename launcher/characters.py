@@ -265,6 +265,25 @@ def ultimate_richter_blob(saturn_disc, coop_disc, patches, out):
     return out
 
 
+def ultimate_disc_richter_blob(coop_disc, out):
+    """SOTN Ultimate's Richter on its own disc (D238): its RIC2.BIN, the Saturn's coat on its own
+    Richter, built for its game; the module copies it over the retail load as it does
+    ultimate_richter_blob's. The disc was checked when it was made. Returns out. Raises DiscError."""
+    ps1 = RawDisc(track1(coop_disc))
+    try:
+        ric2 = ps1.read("BIN/RIC2.BIN")
+    finally:
+        ps1.close()
+    if not ric2:
+        raise DiscError("This SOTN Ultimate disc has no Richter in the Saturn's coat (BIN/RIC2.BIN). Make it again in Mods.")
+    blob = struct.pack("<8I", CHAR_BLOB_MAGIC, CHAR_ULT_RICHTER, len(ric2), 0, 0, 0, 0, 0) + ric2
+    blob += bytes(-len(blob) % 4)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(blob)
+    return out
+
+
 def blobs(*parts):
     """The blobs for a game's 8MB RAM, one after another, from their files' bytes (each one blob,
     or maria.blob's two with its end mark), then the end mark (module/link.h CHAR_BLOB_NEXT)."""

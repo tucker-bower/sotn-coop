@@ -220,7 +220,7 @@ class Driver:
         kind, args = step[0], step[1:]
         pg = self.pg
         self.waited += 1
-        if self.waited > 6000:
+        if self.waited > (args[1] if kind == "until" and len(args) > 1 else 6000):  # ("until", cond, polls)
             self.check(False, f"timed out waiting for {step!r}", heading=self.heading)
         if kind == "screen":
             if not (self.heading and args[0].lower() in self.heading.lower()):
@@ -948,7 +948,7 @@ def _randomizer(pg):
         *to_mods, ("shot", "mods-empty"),
         ("key", pg.K_DOWN), ("key", pg.K_RETURN),  # New mod preset (after Co-op (no mods))
         ("screen", "New mod preset"), ("shot", "builder"),
-        *[("key", pg.K_DOWN)] * 3,  # A seed file from sotn.io (after ASS -Final- and Randomized castle)
+        *[("key", pg.K_DOWN)] * 4,  # A seed file from sotn.io (after SOTN Ultimate, ASS -Final- and Randomized castle)
         pick(next((ROOT / "disks").glob("*(USA)*.cue"), ROOT / "disks" / "sotn.us.cue")), ("key", pg.K_RETURN),
         ("until", lambda d: d.heading == "New mod preset" and "isn't randomized" in d.subtitle), ("shot", "retail-refused"),
         ("expect", lambda d: "isn't randomized" in d.subtitle, "a seed file that's the retail disc: it isn't randomized"),
@@ -957,7 +957,7 @@ def _randomizer(pg):
         ("key", pg.K_DOWN), ("key", pg.K_DOWN), ("key", pg.K_RETURN),  # Off, Surprise me, Casual
         ("screen", "New mod preset"),
         *[("key", pg.K_DOWN)] * 4, ("key", pg.K_RETURN), ("wait", 3), ("shot", "casual-and-fast-warp"),  # Seed, seed file, MiniMap, Fast Warp
-        *[("key", pg.K_UP)] * 6, ("key", pg.K_RETURN),  # Build this mod preset (past ASS)
+        *[("key", pg.K_UP)] * 7, ("key", pg.K_RETURN),  # Build this mod preset (past ASS and SOTN Ultimate)
         ("screen", "Name your mod preset"), ("shot", "name-it"), ("key", pg.K_RETURN),  # the name it offers
         ("until", lambda d: d.heading == "Mods"), ("shot", "mods-with-preset"),
         ("expect", preset_made, "one click: a casual seed rolled, Fast Warp added, named and built"),
@@ -984,7 +984,72 @@ def _randomizer(pg):
         ("screen", "Home"), ("call", forget_disc), ("key", pg.K_UP), ("key", pg.K_RETURN)]
 
 
-SCRIPTS = {"randomizer": _randomizer, "couch": _couch, "boss_rush": _boss_rush, "startup": _startup, "hud": _hud, "perf": _perf, "window": _window, "menus": _menus,
+def _ultimate(pg):
+    """design/ultimate-coop.md, D238: Mods › New preset › SOTN Ultimate, from this machine's PS1,
+    Saturn and PSP discs. Ultimate's real builder.html and the Node it needs download (on Android,
+    nodejs-mobile, run in the app's own process), the disc is made and checked, and only the co-op
+    one is kept. Then a new solo castle on it goes past Ultimate's Player Select by itself, as
+    Alucard, with the castle's choices in the game's choice byte. Long: the builder takes minutes."""
+    A = pg.CONTROLLER_BUTTON_A
+    dev = ROOT / ".env" / "src" / "sotn-decomp" / "disks"
+
+    def discs(d):
+        """The Saturn and PSP discs, as Options › Game files keeps them (here: COOP_UX_SATURN and
+        COOP_UX_PSP, or the dev machine's)."""
+        s = d.launcher.settings
+        s["saturn_disc"] = os.environ.get("COOP_UX_SATURN") or str(next((dev / "saturn-disc").glob("*.cue")))
+        s["dxc_iso"] = os.environ.get("COOP_UX_PSP") or str(dev / "sotn.pspus.iso")
+
+    def made(d):
+        import library
+        g = library.discs(d.launcher.settings)
+        return len(g) == 1 and library.is_ultimate(g[0]) and library.ready(g[0], d.launcher.coop_patch_crc())
+
+    def kept(d):
+        import library
+        g = library.discs(d.launcher.settings)[0]
+        files = sorted(p.name for p in Path(g["built"]["cue"]).parent.iterdir())
+        return len(files) == 2 and all("Co-op" in f for f in files)
+
+    def alucard_with_choices(d):
+        g = d.launcher.view.games[0]
+        import rules
+        want = rules.encode_ultimate(rules.DEFAULTS) & 0xFF
+        return g.read("g_PlayableCharacter") == 0 and g.read(0x80097B90 + 0x14 + 11, "<B") & 0x6D == want
+
+    def forget_disc(d):
+        import library
+        for g in library.discs(d.launcher.settings):
+            library._drop_image(g)
+
+    to_mods = [("screen", "Home"), *[("key", pg.K_DOWN)] * 4, ("key", pg.K_RETURN), ("screen", "Mods")]
+    return [
+        *first_run(pg), ("call", discs),
+        *to_mods, ("key", pg.K_DOWN), ("key", pg.K_RETURN),  # New mod preset
+        ("screen", "New mod preset"), ("key", pg.K_DOWN), ("key", pg.K_RETURN),  # SOTN Ultimate: on
+        ("shot", "ultimate-on"), ("key", pg.K_UP), ("key", pg.K_RETURN),  # Build
+        ("screen", "Name your mod preset"), ("shot", "name-it"), ("key", pg.K_RETURN),
+        ("until", lambda d: d.heading == "Mods", 200000), ("shot", "mods-with-ultimate"),
+        ("expect", made, "SOTN Ultimate is made, checked and ready"),
+        ("expect", kept, "and only the co-op disc is kept"),
+        ("key", pg.K_ESCAPE),
+        ("screen", "Home"), ("key", pg.K_RETURN), ("screen", "Solo"),
+        ("call", lambda d: setattr(d, "real_settings", True)), ("key", pg.K_RETURN),  # New castle
+        ("screen", "Name your castle"), ("pad", 0, A),
+        ("screen", "Castle settings"), ("key", pg.K_DOWN), ("key", pg.K_DOWN), ("key", pg.K_RIGHT), ("wait", 3),
+        ("shot", "castle-on-ultimate"),
+        ("key", pg.K_UP), ("key", pg.K_UP), ("key", pg.K_RETURN),  # Start
+        ("call", lambda d: setattr(d, "real_settings", False)),
+        ("screen", "Press a button"), ("pad", 0, A), ("pad", 0, A),
+        ("until", lambda d: d.heading == "Game"),
+        ("until", lambda d: d.view.games[0].read("g_GameState") in (2, 5) or d.waited > 30000, 40000),  # the prologue
+        ("shot", "ultimate-game"),
+        ("expect", alucard_with_choices, "past Player Select by itself, as Alucard, with the castle's choices"),
+        ("key", pg.K_ESCAPE), ("screen", "Paused"), ("key", pg.K_UP), ("key", pg.K_RETURN),
+        ("screen", "Home"), ("call", forget_disc), ("key", pg.K_UP), ("key", pg.K_RETURN)]
+
+
+SCRIPTS = {"randomizer": _randomizer, "ultimate": _ultimate, "couch": _couch, "boss_rush": _boss_rush, "startup": _startup, "hud": _hud, "perf": _perf, "window": _window, "menus": _menus,
            "online_host": lambda pg: _online_host(pg, os.environ["COOP_UX_CODE"]),
            "online_join": lambda pg: _online_join(pg, os.environ["COOP_UX_CODE"]),
            "online_join2": lambda pg: _online_join(pg, os.environ["COOP_UX_CODE"], late=True)}

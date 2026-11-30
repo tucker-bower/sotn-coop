@@ -761,7 +761,7 @@ def run_session_scenario(name):
         blob = None
         if {2, 3, 4, 5} & set(characters or ()):  # the blob characters (the Marias, Ultimate Richter)
             from module import maria_blob
-            blob = maria_blob()
+            blob = maria_blob(discs[0] if discs else None)
         with Session(discs or COOP_DISC, starts, characters=characters, blob=blob, audio=name in AUDIO_SCENARIOS) as s:
             run = SessionRun(s, name)
             try:

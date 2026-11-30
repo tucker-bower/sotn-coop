@@ -184,3 +184,48 @@ def sotn_ultimate_player_select_is_alucards(run):
     run.expect(e.read("g_GameState") == GAME_PROLOGUE, "and the game started by itself", state=e.read("g_GameState"))
     run.expect(e.read("g_PlayableCharacter") == PLAYER_ALUCARD, "with Alucard's world",
                character=e.read("g_PlayableCharacter"))
+
+
+HEARTS_U, SUBWEAPON_U = 0x80097BA8 + STATUS_ULTIMATE_SHIFT, 0x80097BFC + STATUS_ULTIMATE_SHIFT  # Ultimate's g_Status
+
+
+def characters_play(run, pair):
+    """Each game loads as its character (a joint save and its load: how Continue brings them in),
+    then walks and throws a subweapon. Its hearts are spent from Ultimate's g_Status: a character
+    built against retail's headers reads them 0x14 too early, and spends nothing there."""
+    from session_m8 import NAMES, reload_game
+    games = (run.s.a, run.s.b)
+    for g, c in zip(games, pair):
+        g.host("set_player", character=c)
+    for k, g in enumerate(games):
+        run.expect(reload_game(run, g), f"{'AB'[k]} loads as {NAMES[pair[k]]}")
+    got = tuple(g.mailbox("self_presence").character for g in games)
+    run.expect(got == pair, "each game plays its pick", got=got)
+    seen = tuple(g.mailbox("partner_presence").character for g in games)
+    run.expect(seen == pair[::-1], "and each sees the other's", seen=seen)
+    for g in games:
+        g.write(SUBWEAPON_U, 1)  # the dagger (Maria: her first guardian)
+        g.write(HEARTS_U, 50, "<i")
+    s0 = [g.snapshot() for g in games]
+    for p in ["left"] * 90 + ["left+cross"] * 6 + [""] * 40 + ["up+square"] * 3 + [""] * 60:
+        run.step(1, p1=(p, p))
+    for k, g in enumerate(games):
+        s1, name = g.snapshot(), f"{'AB'[k]} ({NAMES[pair[k]]})"
+        run.expect(s1["world_x"] < s0[k]["world_x"] - 20 or s1["room"] != s0[k]["room"], f"{name} moves",
+                   before=s0[k], after=s1)
+        run.expect(g.read(HEARTS_U, "<i") < 50, f"{name} throws a subweapon, for hearts from Ultimate's g_Status",
+                   hearts=g.read(HEARTS_U, "<i"))
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(1, 2))
+def sotn_ultimate_coop_richter_and_maria(run):
+    """Co-op Richter and Co-op Maria on Ultimate's disc: Richter from its disc (built in its tree),
+    Maria from the patches built for its game (scripts/build_ultimate.py characters)."""
+    characters_play(run, (1, 2))
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(5, 3))
+def sotn_ultimate_richter_and_ultimate_maria(run):
+    """Ultimate Richter and Ultimate Maria on Ultimate's disc: Richter is its own RIC2.BIN (the
+    Saturn's coat), Maria the PSP Maria built for its game."""
+    characters_play(run, (5, 3))

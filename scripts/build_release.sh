@@ -63,6 +63,8 @@ cp "$MOD"/patcher/{bps,patcher,sectors,layer,ppf,randomizer,modded,sectordiff}.p
 mkdir -p "$A/patcher/mods" && cp "$MOD/patcher/mods/hacks.json" "$MOD/patcher/mods/rando-presets.json" "$MOD/patcher/mods/ultimate.json" "$A/patcher/mods/"   # SOTN Editor's tested hacks; the SOTN Ultimate release we support
 cp "$MOD/launcher/ultimate_builder.mjs" "$A/launcher/"   # SOTN Ultimate's builder, run without a browser
 cp "$MOD"/.env/ultimate/out/sotn-coop-ultimate-*.{bps,json} "$A/patcher/" || { echo "no SOTN Ultimate patch in .env/ultimate/out: run scripts/build_ultimate.py" >&2; exit 1; }
+ULT_V=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$MOD/patcher/mods/ultimate.json")
+cp -r "$MOD/.env/ultimate/out/maria" "$A/patcher/ultimate-$ULT_V-maria" || { echo "no SOTN Ultimate characters in .env/ultimate/out/maria: run scripts/build_ultimate.py" >&2; exit 1; }  # its g_Status layout (launcher/ultimate.py character_patches)
 # Maria's patches (design/M8 §4): our changes only; the launcher applies them to the player's DXC disc.
 mkdir -p "$A/patcher/maria"
 cp "$MOD"/.env/out/maria/{maria.json,maria.bps,maria-partner.bps,maria-vh.bps,maria-vb.bps,ult-maria.bps,ult-maria-partner.bps,sat-maria.bps,sat-maria-partner.bps,sat-maria.json} "$A/patcher/maria/"

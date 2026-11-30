@@ -338,6 +338,22 @@ def coop_build(out):
     shutil.copy2(TREE / "build/coop/coop.map", out.with_suffix(".coop.map"))  # the harness reads the module's symbols
 
 
+# --- the characters built for this game (launcher/ultimate.py character_patches())
+
+def characters(out):
+    """Co-op Maria and Ultimate Maria, built against this tree's headers: Ultimate's g_Status is laid
+    out its own way, so retail's builds read the wrong HP and hearts here. Their patches are from the
+    player's DXC maria.bin, as retail's are. (Co-op Richter is on the disc: coop_build. Ultimate
+    Richter is its own RIC2.BIN, which the launcher reads from the disc.)"""
+    pspus = TREE / "disks/pspus"  # where their Makefiles find the DXC disc's files (Ultimate's own is disks/psp)
+    if not pspus.exists():
+        pspus.symlink_to((DECOMP / "disks/pspus").resolve())
+    for name in ("maria-dx", "maria-ultimate"):
+        run("make", "-s", "-C", f"mods/co-op/characters/{name}", f"ROOT={TREE}", env=venv_env(), quiet=True)
+    out.mkdir(parents=True, exist_ok=True)
+    run(sys.executable, REPO / "characters/maria-dx/make_patches.py", out, cwd=REPO, env={**os.environ, "COOP_DECOMP": str(TREE)})
+
+
 # The module's per-stage tables hold both builds' facts, read from both trees: Ultimate rebuilt
 # most stages (their addresses), and has its own stages, finds and flag-gated entities.
 TABLES = {"gen_overlay_table.py": ("module/overlay_table.c",),
@@ -410,9 +426,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--record", action="store_true", help="keep the conflict resolutions made by hand in the tree")
     ap.add_argument("--version", default="dev", help="our version, written into the patch")
+    ap.add_argument("--characters", action="store_true", help="only the characters' patches, after a build")
     args = ap.parse_args()
     if args.record:
         return record()
+    if args.characters:
+        return characters(ENV / "ultimate/out/maria")
     import disk_space
     disk_space.check()
     folder = big_folder()
@@ -429,7 +448,9 @@ def main():
     run(sys.executable, HERE / "check_disc_layout.py", base.with_suffix(".cue"), coop.with_suffix(".cue"), cwd=REPO)
     log("the patch")
     patch = patcher.make(base, coop, ENV / "ultimate/out", args.version, game=f"ultimate-{PIN['version']}")
-    print(f"built {coop} and {patch} ({patch.stat().st_size} bytes)")
+    log("the characters, for this game")
+    characters(ENV / "ultimate/out/maria")
+    print(f"built {coop} and {patch} ({patch.stat().st_size} bytes), and the Marias' patches")
 
 
 if __name__ == "__main__":

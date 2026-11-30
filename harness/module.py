@@ -52,9 +52,13 @@ def coop_state(emu):
     return struct.unpack("<III", emu.read_bytes(symbols()["g_CoopLink"], 12))
 
 
-def maria_blob():
+def maria_blob(disc=None):
     """Maria's CharBlob for tests (launcher/characters.py), built once from the dev DXC disc
-    (disks/sotn.pspus.iso) and characters/maria-dx/make_patches.py's patches; None if they aren't there."""
+    (disks/sotn.pspus.iso) and characters/maria-dx/make_patches.py's patches; None if they aren't there.
+    On the co-op Ultimate disc, the Marias built for its game (scripts/build_ultimate.py's), and its
+    own Richter in the Saturn's coat."""
+    if disc is not None and Path(str(disc)).resolve() == ultimate_disc().resolve():
+        return ultimate_blobs(Path(str(disc)))
     out = TOOLS["out"] / "maria"
     blob = out / "maria.blob"
     iso = REPO / "disks/sotn.pspus.iso"
@@ -66,6 +70,23 @@ def maria_blob():
         import characters
         characters.maria_blob(iso, out, blob)
     return characters_blobs(blob.read_bytes())
+
+
+def ultimate_blobs(disc):
+    """What the launcher gives a game on the co-op Ultimate disc (app.blob, D238): Co-op and Ultimate
+    Maria from its own patches, and Ultimate Richter from its RIC2.BIN. None without its patches."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "launcher"))
+    import characters
+    out = TOOLS["out"].parent / "ultimate" / "out" / "maria"
+    blob, iso, ric = out / "maria.blob", REPO / "disks/sotn.pspus.iso", out / "ultimate-richter.blob"
+    if not (out / "maria.bps").exists() or not iso.exists():
+        return None
+    if not blob.exists() or (out / "maria.bps").stat().st_mtime > blob.stat().st_mtime:
+        characters.maria_blob(iso, out, blob)
+    if not ric.exists() or disc.stat().st_mtime > ric.stat().st_mtime:
+        characters.ultimate_disc_richter_blob(disc, ric)
+    return characters.blobs(blob.read_bytes(), ric.read_bytes())
 
 
 def characters_blobs(maria):
