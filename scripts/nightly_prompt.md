@@ -15,7 +15,7 @@ Bug reports (`local/reports/<name>/`: `note.txt`, logs, savestates) and Reddit r
 2. **Fix each real bug the project's way** (`AGENTS.md`, "The loop"):
    - Open an issue labelled `bug`, and put it on the tracker as In Progress.
    - Write a test that **fails on the current release**. If you can't make one fail, label the issue `needs-repro`, say what you tried, and don't guess a fix.
-   - Fix it on a branch named `coop-nightly-<short-name>`. After a module change, run `scripts/rebuild_fixtures.sh`, then `git checkout -q launcher/assets/test-castles/`.
+   - Fix it on a branch named `coop-nightly-<short-name>`. After a module change, run `scripts/rebuild_fixtures.sh` and `scripts/build_ultimate.py` (co-op is built into SOTN Ultimate's game too, and both must lay out the same), then `git checkout -q launcher/assets/test-castles/`. Main's fixtures are already built when you start (`nightly.py`).
    - Run the test, then its categories, then the gate (`harness/run.py`). Open a PR with the template and a `Fixes #n` line, and merge it yourself: Tucker's standing OK covers bug fixes.
    - Skip any issue a previous night already labelled `needs-repro`, unless a new report adds something.
 3. **Release, if anything was merged tonight:**

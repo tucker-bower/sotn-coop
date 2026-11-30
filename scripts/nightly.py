@@ -12,6 +12,11 @@ one bug-fix release, and writes local/nightly/<date>.md, which is then emailed t
 A night whose agent writes no summary (it couldn't sign in, say) leaves its items in
 local/nightly/pending.txt, and the next night retries them.
 
+Before the agent, the game fixtures are rebuilt when main's code in them changed since they were
+built (FIXTURE_PATHS; the commit is kept in .env/out/fixtures.commit): scripts/rebuild_fixtures.sh,
+then scripts/build_ultimate.py, as after a module change. A merged PR changes them; the agent then
+tests the game main holds.
+
 Stops, doing nothing, when local/nightly.stop exists or an open issue is labelled pause-nightly.
 The agent signs in with the long-lived token from `claude setup-token`, kept in
 ~/.config/sotn-coop/claude-token (a normal sign-in expires within days).
@@ -37,6 +42,14 @@ PENDING = OUT / "pending.txt"  # items a failed night left unhandled; the next n
 PROMPT = ROOT / "scripts/nightly_prompt.md"
 CONFIG = Path.home() / ".config/sotn-coop"
 INBOX = ("reports", "reddit")
+# What the fixtures (the disc, the characters' patches, the savestates, SOTN Ultimate's build) are made from
+FIXTURE_PATHS = ["module", "patches", "characters", "scripts/build_disc.sh", "scripts/rebuild_fixtures.sh",
+                 "scripts/build_ultimate.py", "scripts/make_debug_starts.py", "harness/savestates.py",
+                 "harness/fixtures_m12.py", "patcher/mods/ultimate.json"]
+FIXTURE_STAMP = ROOT / ".env/out/fixtures.commit"
+FIXTURE_STEPS = [("scripts/rebuild_fixtures.sh", ["bash", "scripts/rebuild_fixtures.sh"], 2 * 3600),
+                 # the first time, Ultimate's source and its own build too (about an hour)
+                 ("scripts/build_ultimate.py", [None, "scripts/build_ultimate.py"], 4 * 3600)]
 # The agent's tools: auto mode decides the rest; these never run unattended.
 DENY = ["Bash(git push --force*)", "Bash(git push -f*)", "Bash(git reset --hard*)", "Bash(gh release delete*)",
         "Bash(gh repo*)", "Bash(rm -rf /*)", "Bash(rm -rf ~*)", "Bash(sudo*)"]
@@ -74,6 +87,50 @@ def clean_main():
     run(["git", "fetch", "-q", "origin"])
     r = run(["git", "checkout", "-q", "--detach", "origin/main"])
     return (r.stderr.strip() or "the checkout failed") if r.returncode else None
+
+
+def fixtures_stale(rev="HEAD"):
+    """Why the fixtures don't hold `rev`'s code, or None when they do."""
+    built = FIXTURE_STAMP.read_text().strip() if FIXTURE_STAMP.exists() else ""
+    if not built:
+        return "no record of the commit they were built from"
+    r = run(["git", "diff", "--name-only", built, rev, "--", *FIXTURE_PATHS, ":(exclude,glob)**/*.md"])
+    if r.returncode:
+        return f"their commit {built[:10]} isn't in this checkout"
+    changed = r.stdout.split()
+    return f"{len(changed)} file(s) changed since {built[:10]}: {', '.join(changed[:5])}" if changed else None
+
+
+def rebuild_fixtures():
+    """Rebuilds them for HEAD when stale. Returns why it couldn't (with the end of its log), or None."""
+    why = fixtures_stale()
+    if not why:
+        return None
+    log(f"fixtures: rebuilding ({why})")
+    py = ROOT / ".env/src/sotn-decomp/.venv/bin/python"
+    for name, cmd, limit in FIXTURE_STEPS:
+        cmd = [str(py) if c is None else c for c in cmd]
+        try:
+            r = run(cmd, timeout=limit, env=with_node(dict(os.environ)))  # Ultimate's builder runs in node
+        except subprocess.TimeoutExpired:
+            return f"{name} took over {limit // 3600} h"
+        finally:
+            run(["git", "checkout", "-q", "launcher/assets/test-castles/"])  # rewritten by the rebuild: main's
+        if r.returncode:
+            return f"{name} failed ({r.returncode}):\n\n" + (r.stdout + r.stderr)[-3000:]
+        log(f"fixtures: {name} done")
+    FIXTURE_STAMP.parent.mkdir(parents=True, exist_ok=True)
+    FIXTURE_STAMP.write_text(run(["git", "rev-parse", "HEAD"]).stdout.strip() + "\n")
+    return None
+
+
+def with_node(env):
+    """Task Scheduler's shell has no nvm: the newest nvm node on PATH. Without it the app hides the
+    randomizer (ui_randomizer fails, #394) and Ultimate's builder can't run."""
+    nodes = sorted((Path.home() / ".nvm" / "versions" / "node").glob("v*/bin"), key=lambda p: [int(x) for x in p.parent.name[1:].split(".")])
+    if nodes:
+        env["PATH"] = f"{nodes[-1]}{os.pathsep}{env.get('PATH', '')}"
+    return env
 
 
 def email(subject, body):
@@ -129,7 +186,9 @@ def main():
     if not new and not a.force:
         return 0
     if a.dry_run:
-        log("dry run: an agent would start now")
+        run(["git", "fetch", "-q", "origin"])
+        stale = fixtures_stale("origin/main")
+        log(f"dry run: {'the fixtures would be rebuilt (' + stale + '), then ' if stale else ''}an agent would start now")
         return 0
 
     prompt = PROMPT.read_text()  # before the checkout, which may change it
@@ -138,6 +197,14 @@ def main():
         log(f"stopped: {why}")
         email(f"SOTN Co-op nightly {day}: didn't run", f"{len(new)} new item(s) wait in local/, but {why}.\n\n" + "\n".join(new))
         return 1
+    why = rebuild_fixtures()
+    if why:
+        log(f"stopped: the fixtures didn't rebuild: {why.splitlines()[0]}")
+        PENDING.write_text("\n".join(new) + "\n")
+        email(f"SOTN Co-op nightly {day}: stopped, the fixtures didn't rebuild",
+              f"{len(new)} new item(s) carried to the next night. Main's game code changed, and rebuilding the "
+              f"fixtures for it failed: {why}")
+        return 1
     summary = OUT / f"{day}.md"
     task = prompt.replace("{DATE}", day).replace("{SUMMARY}", str(summary)) + \
         "\n## Tonight's new items\n" + ("\n".join(f"- local/{n}" for n in new) or "- none (a forced run: work the open `bug` issues)") + "\n"
@@ -145,11 +212,7 @@ def main():
            "--add-dir", str(Path.home() / "sotn-coop"), "--output-format", "text"]
     log(f"agent starts ({a.hours} h at most)")
     agent_log = OUT / f"{day}.log"
-    env = dict(os.environ)
-    # Task Scheduler's shell has no nvm: without node the app hides the randomizer, and ui_randomizer fails (#394)
-    nodes = sorted((Path.home() / ".nvm" / "versions" / "node").glob("v*/bin"), key=lambda p: [int(x) for x in p.parent.name[1:].split(".")])
-    if nodes:
-        env["PATH"] = f"{nodes[-1]}{os.pathsep}{env.get('PATH', '')}"
+    env = with_node(dict(os.environ))
     token = CONFIG / "claude-token"
     if token.exists():
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token.read_text().strip()
