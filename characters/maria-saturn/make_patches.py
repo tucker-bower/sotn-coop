@@ -92,6 +92,11 @@ def main(out):
     ovl, where = hollow((BUILD / "SATMAR.BIN").read_bytes(), BUILD / "satmar.elf", arrays, optional=aliased)
     povl, pwhere = hollow((BUILD / "SATMARP.BIN").read_bytes(), BUILD / "satmarp.elf", arrays, PARTNER_SLOT,
                           optional={"mar_hud_vram"} | aliased)
+    if not DISC:  # retail takes v1.5's frame fix (#402): what the launcher writes, where her build has the old
+        fixed = saturn_maria.arrays(files.__getitem__, ps1, frames=True)
+        for name, (at, size, _) in where.items():
+            assert len(fixed[name]) == size, name
+            where[name][2] = md5(fixed[name])
     src = ps1("BIN/RIC.BIN")
     stored = []
     for name, target in (("sat-maria.bps", ovl), ("sat-maria-partner.bps", povl)):
@@ -102,9 +107,12 @@ def main(out):
              "saturn_files": {n: md5(b) for n, b in files.items()}, "arrays": where,
              "partner_arrays": {n: w[0] for n, w in pwhere.items()},
              # her sound banks, made the same way on every machine: what the launcher's must be
-             "sounds": [md5(b) for b in saturn_maria_sounds.banks(files.__getitem__, ps1, v15=bool(DISC))]}
+             # (both with v1.5's sound fixes: her pair voices end, so DRA's channel groups come free; #402)
+             "sounds": [md5(b) for b in saturn_maria_sounds.banks(files.__getitem__, ps1, v15=True)]}
     if DISC:
         about["v15"] = True  # the launcher makes her as SOTN Ultimate v1.5 does (launcher/characters.py)
+    else:
+        about["fixes"] = ["frames", "sounds"]  # just v1.5's frame and sound fixes: her code is df11991's
     if DISC:  # SOTN Ultimate's Richter is its own disc's (launcher/characters.py)
         return write(out, about, where, ovl, povl)
     # Ultimate Richter: no patch (his code is retail's); what the launcher must make, and from what

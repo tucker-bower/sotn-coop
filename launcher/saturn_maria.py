@@ -756,7 +756,8 @@ def sat_anims(prg):
     return out
 
 
-def generate(read_saturn, read_ps1, v15=False):
+def generate(read_saturn, read_ps1, v15=False, frames=None):
+    fix_frames = v15 if frames is None else frames  # v1.5's frame fix: retail takes it too (#402)
     pl_anims, anim_map, extra_anims = tables(v15)
     H = Arrays()
     prg = read_saturn("MARIA.PRG")
@@ -786,7 +787,7 @@ def generate(read_saturn, read_ps1, v15=False):
         im = s.image(j)
         left = x - im.w // 2
         _, _, x0, y0 = sprites[j]
-        dy = V15_WALK_FIX.get(f, 0) - 1 if v15 else 0  # v1.5: the Saturn's y is 1 below the PS1's
+        dy = V15_WALK_FIX.get(f, 0) - 1 if fix_frames else 0  # v1.5: the Saturn's y is 1 below the PS1's
         fr_out.append((j, mapcol(kept_cols(left, im.w)[0]) + x0, y - im.h // 2 + y0 + dy, 0, fl))
     # hitboxes
     hb = []
@@ -921,6 +922,7 @@ def array_bytes(size, values):
     return b"".join((v & 0xFFFFFFFF).to_bytes(4, "little") for v in values)
 
 
-def arrays(read_saturn, read_ps1, v15=False):
-    """{C symbol: its bytes in her overlay} (v15: as SOTN Ultimate v1.5 makes them, for its game)."""
-    return {name: array_bytes(size, values) for name, (size, values) in generate(read_saturn, read_ps1, v15).items()}
+def arrays(read_saturn, read_ps1, v15=False, frames=None):
+    """{C symbol: its bytes in her overlay} (v15: as SOTN Ultimate v1.5 makes them, for its game;
+    frames: just its frame fix, her feet on the floor and a level walk, for retail's build too)."""
+    return {name: array_bytes(size, values) for name, (size, values) in generate(read_saturn, read_ps1, v15, frames).items()}

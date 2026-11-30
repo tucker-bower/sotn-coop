@@ -28,6 +28,7 @@ SUBWEAPON, FRONT = 0x80097BFC, 0x80097C40  # g_Status.subWeapon (the other slot)
 DAGGER, AXE, BIBLE = 1, 2, 5               # include/game.h SubWpnID
 HUD_PRIM_INDEX1, PRIM_BUF, PRIM_SIZE = 0x80137970, 0x80086FEC, 0x34  # g_PlayerHud.primIndex1, g_PrimBuf
 DRAW_HIDE, PRIM_GT4 = 8, 4
+SFX_12_19, SFX_PRIO_12_19 = 0x8013B650, 0x8013AED4  # DRA's g_CurrentSfxId12_19, D_8013AED4 (dra.map)
 
 
 @scenario(start="entrance", disc=COOP_DISC)
@@ -54,6 +55,29 @@ def saturn_maria_in_the_castle(run):
                "she walks and attacks in the castle", moved=s0["world_x"] - s["world_x"], room=s["room"])
     reload_as(run, mb, CHAR_ALUCARD)
     run.expect(mb.self_presence().character == CHAR_ALUCARD, "and loads back as Alucard")
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def saturn_maria_sounds_end(run):
+    """Saturn Maria's sounds end (#402). DRA plays a sound on its tone and the next one (its pair
+    voice), and frees the channel group only once both stop (sound.c func_80136010). Her banks left
+    the pair blank, a looping silence that never stopped, so after her grunts the groups stayed hers
+    and the stage's sounds went quiet until the next stage."""
+    from link.mailbox import CHAR_SAT_MARIA
+    e, mb = run.emu, mailbox(run)
+    reload_as(run, mb, CHAR_SAT_MARIA)
+    run.expect(mb.self_presence().character == CHAR_SAT_MARIA, "the game is Saturn Maria's")
+    held = set()
+    for _ in range(8):  # her voice plays on some of her attacks
+        run.play(walker("left", attack_every=10), 60)
+        held |= {e.read(SFX_12_19, "<h", 2 * i) for i in range(4)} - {0}
+    run.expect(held, "her attacks play sounds in groups 12-19", sounds=sorted(hex(s) for s in held))
+    run.step(240)  # standing still: every sound of hers has ended (the entrance's thunder may still play)
+    import saturn_maria_sounds
+    hers = {s[2] - 0x600 for s in saturn_maria_sounds.SOUNDS}  # DRA keeps a group's sound id less 0x600
+    left = [(hex(e.read(SFX_12_19, "<h", 2 * i)), e.read(SFX_PRIO_12_19, "<h", 2 * i)) for i in range(4)]
+    run.expect(not hers & {int(s, 16) for s, _ in left}, "and none of hers holds a group, for the stage's sounds",
+               groups=left)
 
 
 @session_scenario(starts=("entrance", "entrance"), characters=(CHAR_ALUCARD, 4))
