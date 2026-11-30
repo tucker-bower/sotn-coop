@@ -64,8 +64,9 @@ static s32 Offset(u32 ins) {
     return OP(ins) != OP_SLTIU ? 0 : IMM(ins) == 385 ? 64 : IMM(ins) == 513 ? 128 : 0;
 }
 
-static void Widen(u32* fn, s32 extra) {
-    s32 i, j, lower, best, offset;
+// Returns how many immediates it moved.
+static s32 Widen(u32* fn, s32 extra) {
+    s32 i, j, lower, best, offset, before = s_Count;
 
     for (i = 0; i < SCAN_MAX && fn[i] != JR_RA; i++) {
         if ((offset = Offset(fn[i]))) {
@@ -91,6 +92,27 @@ static void Widen(u32* fn, s32 extra) {
         Set(&fn[i], IMM(fn[i]) + extra);
         if (best >= 0) {
             Set(&fn[best], lower - extra);
+        }
+    }
+    return s_Count - before;
+}
+
+// A stage whose Update is a wrapper (SOTN Ultimate's Garden: ModGdnUpdate, its Update plus the red
+// mist) has its windows in the function it calls: the first one it calls in the stage's code that
+// has them.
+#define OP_JAL 0x03
+#define JAL_TARGET(at, ins) ((u32*)(((u32)(at) & 0xF0000000) | (((ins) & 0x03FFFFFF) << 2)))
+static void WidenUpdate(u32* fn, s32 extra) {
+    s32 i;
+    u32* to;
+
+    if (Widen(fn, extra)) {
+        return;
+    }
+    for (i = 0; i < SCAN_MAX && fn[i] != JR_RA; i++) {
+        to = JAL_TARGET(&fn[i], fn[i]);
+        if (OP(fn[i]) == OP_JAL && (u32)to >= 0x80180000 && (u32)to < 0x80280000 && Widen(to, extra)) {
+            return;
         }
     }
 }
@@ -129,7 +151,7 @@ void WidescreenStage(s32 extra) {
         s_PatchedUpdate = NULL;
     }
     if (extra > 0 && (u32)o->Update >= 0x80180000 && (u32)o->Update < 0x80280000) {
-        Widen((u32*)o->Update, extra);
+        WidenUpdate((u32*)o->Update, extra);
         Widen((u32*)o->UpdateRoomPosition, extra);
         Widen((u32*)o->InitRoomEntities, extra);
         s_PatchedUpdate = (void*)o->Update;

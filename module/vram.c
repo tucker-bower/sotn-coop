@@ -35,13 +35,15 @@ void FlushCache(void); // main.exe
 u16 GetTPage(s32 tp, s32 abr, s32 x, s32 y); // main.exe
 u16 GetClut(s32 x, s32 y);                    // main.exe
 #define STAGE_CODE 0x80180000         // stage overlays load here
-#define LOAD_EQUIP_ICON 0x800EB534     // DRA (src/dra/4AEA4.c), up to the next function
-#define LOAD_EQUIP_ICON_END 0x800EB6B4
+void LoadEquipIcon(s32 equipIcon, s32 palette, s32 index); // DRA (src/dra/4AEA4.c), up to the next function:
+void func_800EB6B4(void);                                     // by name, as SOTN Ultimate's DRA has them elsewhere
+#define LOAD_EQUIP_ICON ((u32)LoadEquipIcon)
+#define LOAD_EQUIP_ICON_END ((u32)func_800EB6B4)
 #define ICON_SLOTS 32
 #define NO_ICON 0xFFFF
 extern u16 D_801374F8[], D_80137538[]; // DRA: the icon and palette each slot holds
 extern u16 D_80137478[], D_801374B8[]; // DRA: what each slot should hold (put back after a menu)
-#define RESTORE_ICONS ((u32*)0x800EB6B4) // DRA's func_800EB6B4: every slot from D_80137478
+#define RESTORE_ICONS ((u32*)func_800EB6B4) // every slot from D_80137478
 #define RESTORE_ICONS_FIRST 0x27BDFFE0
 #define ICON_X 0x280 // slot i: x ICON_X + (i & 7) * 4, y ICON_Y + (i / 8) * 16, 4 x 16 (4bpp)
 #define ICON_Y 0x180

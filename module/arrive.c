@@ -27,10 +27,12 @@ void SetFadeMode(FadeModes fadeMode);
 void UpdateFade(bool skipFollowup);
 s32 func_801025F4(void); // the fade's progress: nonzero once a fade to black is complete
 
-// The save room's memory card state machine (src/dra/62DEC.c, static: called by address; the
-// size-neutral hooks keep DRA's addresses identical to retail's). State 6 = saved, 7-11 = errors.
-#define SaveCardReset ((void (*)(void))0x80103EAC)
-#define SaveCardStep ((void (*)(void))0x80103ED4)
+// The save room's memory card state machine (src/dra/62DEC.c). Static there, so the Makefile takes
+// their addresses from dra.elf: SOTN Ultimate's DRA has them elsewhere. State 6 = saved, 7-11 = errors.
+void func_80103EAC(void);
+void func_80103ED4(void);
+#define SaveCardReset func_80103EAC
+#define SaveCardStep func_80103ED4
 #define SAVE_CARD_OK 6
 extern s32 D_80137E4C;  // its state
 extern s32 D_80137E54;  // its mode (0: save to D_8006C378)

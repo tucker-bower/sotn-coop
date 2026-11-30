@@ -418,7 +418,7 @@ MET_MARIA_IN_CEN = 0xD8
 
 
 # --- the partner's hand-weapon swings (note 2, phase 2: weapons.c) ---------------------------
-def _swing_drawn(run, chars, button, item=None, settle=0):
+def _swing_drawn(run, chars, button, item=None, settle=0, equipment=None):
     """A swings a hand weapon next to B: B gets the weapon's copy (overlay, sheet, palettes)
     through the link, and draws the swing (the same frame of B, from the same state, with and
     without A's sprites, differs; and B drew weapon sprites)."""
@@ -433,7 +433,7 @@ def _swing_drawn(run, chars, button, item=None, settle=0):
     items = [i for i in range(1, N_HAND_ITEMS) if raw[i * EQUIP_SIZE + CATEGORY_OFS] in WEAPON_CATEGORIES]
     hand = 0  # the first hand: □ swings it, for everyone
     item = items[0] if item is None else item
-    a.write(EQUIPMENT, item, "<I")
+    a.write(equipment or EQUIPMENT, item, "<I")  # (SOTN Ultimate's g_Status: session_ultimate)
     as_characters(run, *chars)  # the load loads the weapon
     into_hall(run)
     got = False

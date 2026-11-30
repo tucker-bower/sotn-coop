@@ -28,9 +28,11 @@ void SetStageDisplayBuffer(void); // DRA
 // the slide through the drawing offset; the tilemap, which draws from the camera's scroll, is drawn
 // from that many pixels further left instead, through its one call (main loop, src/dra/5087C.c),
 // with as many columns as the view needs (widescreen_tilemap.c).
-#define RENDER_TILEMAP_CALL ((u32*)0x800E3D40)
+// Found once in MainGame (retail's at 0x800E3D40): SOTN Ultimate's DRA has its code elsewhere.
 #define JAL(fn) (0x0C000000 | (((u32)(fn) & 0x0FFFFFFF) >> 2))
+#define MAIN_GAME_WORDS 0x400 // far enough: retail's call is word 238
 void RenderTilemap(void); // DRA
+void MainGame(void);      // DRA
 s32 g_CoopWideSlide;   // how far the wide window starts left of the game's view (tests read it)
 s32 g_CoopWideWindows;  // tests: the width the stage's entity windows are for (WindowsWidth)
 u8 g_CoopWideStageOff; // tests: the stage's own entity windows (harness/widescreen_edges.py --raw)
@@ -65,12 +67,25 @@ static void WideRenderTilemap(void) {
     g_Tilemap.scrollX.i.hi += g_CoopWideSlide;
 }
 
+static u32* s_TilemapCall; // the main loop's one call of RenderTilemap
+
 static void TilemapCall(bool wide) {
     u32 want = JAL(wide ? (void*)WideRenderTilemap : (void*)RenderTilemap);
+    u32* p;
 
-    if (*RENDER_TILEMAP_CALL != want && (*RENDER_TILEMAP_CALL == JAL(RenderTilemap) ||
-                                         *RENDER_TILEMAP_CALL == JAL(WideRenderTilemap))) {
-        *RENDER_TILEMAP_CALL = want;
+    if (!s_TilemapCall) {
+        for (p = (u32*)MainGame; p < (u32*)MainGame + MAIN_GAME_WORDS; p++) {
+            if (*p == JAL(RenderTilemap) || *p == JAL(WideRenderTilemap)) {
+                s_TilemapCall = p;
+                break;
+            }
+        }
+        if (!s_TilemapCall) {
+            return;
+        }
+    }
+    if (*s_TilemapCall != want) {
+        *s_TilemapCall = want;
         FlushCache();
     }
 }

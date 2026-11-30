@@ -208,8 +208,9 @@ def characters_play(run, pair):
         g.write(SUBWEAPON_U, 1)  # the dagger (Maria: her first guardian)
         g.write(HEARTS_U, 50, "<i")
     s0 = [g.snapshot() for g in games]
-    for p in ["left"] * 90 + ["left+cross"] * 6 + [""] * 40 + ["up+square"] * 3 + [""] * 60:
-        run.step(1, p1=(p, p))
+    throw = ["up+triangle" if c == 3 else "up+square" for c in pair]  # Ultimate Maria's guardians: Triangle
+    for i, p in enumerate(["left"] * 90 + ["left+cross"] * 6 + [""] * 40 + ["throw"] * 3 + [""] * 60):
+        run.step(1, p1=tuple(t if p == "throw" else p for t in throw))
     for k, g in enumerate(games):
         s1, name = g.snapshot(), f"{'AB'[k]} ({NAMES[pair[k]]})"
         run.expect(s1["world_x"] < s0[k]["world_x"] - 20 or s1["room"] != s0[k]["room"], f"{name} moves",
@@ -230,3 +231,63 @@ def sotn_ultimate_richter_and_ultimate_maria(run):
     """Ultimate Richter and Ultimate Maria on Ultimate's disc: Richter is its own RIC2.BIN (the
     Saturn's coat), Maria the PSP Maria built for its game."""
     characters_play(run, (5, 3))
+
+
+ITEM_ALUCARD_SPEAR = 0xA9 + 3  # game_mod.h: weaponId 60 on, in BIN/WEAPON2.BIN
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_saturn_weapon_on_partner(run):
+    """A Saturn weapon (the Alucard Spear, from Ultimate's WEAPON2.BIN) reaches the partner and its
+    swing is drawn there, as retail's weapons are (weapons.c copies whatever the swinger's game loaded)."""
+    from scenarios_m8 import EQUIPMENT
+    from session_m12 import _swing_drawn
+    _swing_drawn(run, (0, 0), "square", item=ITEM_ALUCARD_SPEAR, equipment=EQUIPMENT + STATUS_ULTIMATE_SHIFT)
+
+
+
+@scenario("gdn", disc=ULT[0])
+def sotn_ultimate_widescreen_in_its_areas(run):
+    """Widescreen in Ultimate's own areas (the Garden, the Cursed Prison) at 21:9: the view is wide,
+    the main loop draws the module's wide tilemap (widescreen.c finds its call inside Ultimate's
+    MainGame, which isn't where retail's is), and an entity the game destroys off camera lives
+    where the wide spawner brings things in."""
+    from coop_env import savestate
+    from scenarios_widescreen import DESTROY_OUT, WIDE_LINES, WIDE_WIDTHS, _stage_entities, _wide
+    e = run.emu
+    import re
+    plain = int(re.search(r"RenderTilemap = (0x[0-9a-f]+)", ultimate_disc().with_suffix(".coop.map").read_text())[1], 16)
+    jal = 0x0C000000 | ((plain & 0x0FFFFFFF) >> 2)  # DRA's own RenderTilemap, on Ultimate's DRA
+    dra, dra_end = 0x800A0000, 0x801B9870  # DRA's image
+    extra, tried, bad = WIDE_WIDTHS[2] - 256, 0, []
+    for start in ("gdn", "prs"):
+        state = savestate(ULT[0], start)
+        e.load_state_file(str(state))
+        _wide(e, 2)
+        run.step(10)
+        run.expect(e.screenshot().size == (WIDE_WIDTHS[2], WIDE_LINES), f"{start}: the view is 21:9",
+                   size=e.screenshot().size)
+        def calls():
+            code = e.read_bytes(dra, dra_end - dra)
+            return [hex(dra + i) for i in range(0, len(code), 4) if int.from_bytes(code[i:i + 4], "little") == jal]
+        wide = calls()
+        _wide(e, 0)
+        run.step(2)
+        plain_calls = calls()
+        run.expect(len(plain_calls) == len(wide) + 1, f"{start}: the main loop's call is the module's wide tilemap at "
+                   "21:9, and DRA's own again at 4:3", wide=wide, at_4_3=plain_calls)
+        ents = {k: v for k, v in _stage_entities(e).items() if v[1] & DESTROY_OUT}
+        for slot, (eid, _) in list(ents.items())[:3]:
+            for x in (320 + extra - 8, -64 - extra + 8):
+                e.load_state_file(str(state))
+                _wide(e, 2)
+                if _stage_entities(e).get(slot, (None,))[0] != eid:
+                    continue
+                at = e.entity(slot)
+                e.write(at, x, "<h", 2)
+                e.write(at, 0, "<i", 8)
+                e.step(1)
+                tried += 1
+                if _stage_entities(e).get(slot, (None,))[0] != eid:
+                    bad.append((start, slot, hex(eid), x))
+    run.expect(not bad, "each lives where the wide spawner brings things in", tried=tried, bad=bad)
