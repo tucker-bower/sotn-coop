@@ -125,7 +125,8 @@ def sotn_ultimate_overlay_rows_are_its_own(run):
         bss, size = e.read(at + 4), e.read(at + 8)
         helpers = [(e.read(at + 12 + 8 * k), e.read(at + 16 + 8 * k)) for k in range(3)]
         real = [e.read(addr) for addr, _ in helpers]
-        run.expect(real == [w for _, w in helpers], f"{name}: the helpers are where its row says",
+        # the row's first instruction, or the module's jump over it: it found the row right, and patched it
+        run.expect(all(r == w or r >> 26 == 2 for r, (_, w) in zip(real, helpers)), f"{name}: the helpers are where its row says",
                    row=[f"{a:#x}:{w:#010x}" for a, w in helpers], ram=[f"{w:#010x}" for w in real])
         run.expect(0x80180000 < bss and 0 < size < 0x10000 and all(bss > a for a, _ in helpers),
                    f"{name}: its BSS is after its code", bss=hex(bss), size=hex(size))
