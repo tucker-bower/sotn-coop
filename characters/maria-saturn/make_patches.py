@@ -6,6 +6,9 @@ the patch is from the PS1 disc's RIC.BIN (Richter's art she keeps comes from the
 
     make_patches.py <out folder>     (after `make -C characters/maria-saturn`)
 
+For SOTN Ultimate (scripts/build_ultimate.py): COOP_DECOMP=<its tree> COOP_DISC=<its co-op .cue>,
+after `make ROOT=<its tree> ULTIMATE=1`. Her patch is then from that disc's own RIC.BIN.
+
 Writes sat-maria.bps, sat-maria-partner.bps (her partner build, the same way) and sat-maria.json:
 where each array goes in each (offset, size, MD5), and the MD5 of each Saturn file the converter
 reads, to check the player's disc. Needs the dev
@@ -14,6 +17,7 @@ machine's Saturn disc in disks/saturn (LOCAL.md).
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -27,10 +31,13 @@ import saturn_maria  # noqa: E402
 import saturn_maria_sounds  # noqa: E402
 import saturn_richter  # noqa: E402
 
-ROOT = REPO / ".env/src/sotn-decomp"
+DEV = REPO / ".env/src/sotn-decomp"
+# COOP_DECOMP: her build in another tree, and COOP_DISC: the disc her patch is from (scripts/
+# build_ultimate.py: SOTN Ultimate's tree and its co-op disc, whose Richter is its own)
+ROOT = Path(os.environ.get("COOP_DECOMP") or DEV)
+DISC = os.environ.get("COOP_DISC")
 BUILD = ROOT / "build/coop/maria-saturn"
-SATURN = ROOT / "disks/saturn"
-RIC = ROOT / "disks/us/BIN/RIC.BIN"
+SATURN = DEV / "disks/saturn"
 RICHTER_FILES = ("RICHTER.PRG", "RICHTER.CHR", "RICHTER2.PRG", "RICHTER2.CHR", "RIC_W2.CHR")  # Ultimate Richter's (D184)
 RIC2_SIZE = 0x17860  # his blob: RIC2.BIN up to its last change from RIC.BIN (module: the rest is retail's)
 SLOT = 0x8013C000  # her file's first byte (sat_maria.ld)
@@ -77,11 +84,15 @@ def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files = {n: (SATURN / n).read_bytes() for n in SATURN_FILES}
-    arrays = saturn_maria.arrays(files.__getitem__, lambda p: (ROOT / "disks/us" / p).read_bytes())
-    ovl, where = hollow((BUILD / "SATMAR.BIN").read_bytes(), BUILD / "satmar.elf", arrays)
+    ps1 = disc_files() if DISC else lambda p: (ROOT / "disks/us" / p).read_bytes()
+    arrays = saturn_maria.arrays(files.__getitem__, ps1, v15=bool(DISC))  # Ultimate's: its v1.5 generator
+    # Ultimate's newer build writes her byte-identical animations once, the rest as aliases: not in her build
+    alias = ROOT / "build/us/mod/mar/mar_alias.txt"
+    aliased = {line.split("=")[0].strip() for line in alias.read_text().splitlines() if "=" in line} if DISC else set()
+    ovl, where = hollow((BUILD / "SATMAR.BIN").read_bytes(), BUILD / "satmar.elf", arrays, optional=aliased)
     povl, pwhere = hollow((BUILD / "SATMARP.BIN").read_bytes(), BUILD / "satmarp.elf", arrays, PARTNER_SLOT,
-                          optional={"mar_hud_vram"})
-    src = RIC.read_bytes()
+                          optional={"mar_hud_vram"} | aliased)
+    src = ps1("BIN/RIC.BIN")
     stored = []
     for name, target in (("sat-maria.bps", ovl), ("sat-maria-partner.bps", povl)):
         patch = bps.create_moving(src, target, report=stored)
@@ -91,13 +102,36 @@ def main(out):
              "saturn_files": {n: md5(b) for n, b in files.items()}, "arrays": where,
              "partner_arrays": {n: w[0] for n, w in pwhere.items()},
              # her sound banks, made the same way on every machine: what the launcher's must be
-             "sounds": [md5(b) for b in saturn_maria_sounds.banks(files.__getitem__, lambda p: (ROOT / "disks/us" / p).read_bytes())]}
+             "sounds": [md5(b) for b in saturn_maria_sounds.banks(files.__getitem__, ps1, v15=bool(DISC))]}
+    if DISC:
+        about["v15"] = True  # the launcher makes her as SOTN Ultimate v1.5 does (launcher/characters.py)
+    if DISC:  # SOTN Ultimate's Richter is its own disc's (launcher/characters.py)
+        return write(out, about, where, ovl, povl)
     # Ultimate Richter: no patch (his code is retail's); what the launcher must make, and from what
     rfiles = {n: (SATURN / n).read_bytes() for n in RICHTER_FILES}
     ric2 = saturn_richter.ric2(src, rfiles.__getitem__, (ROOT / "disks/us/BIN/F_GAME2.BIN").read_bytes())
     assert ric2[RIC2_SIZE:] == src[RIC2_SIZE:], "RIC2 changes RIC.BIN past RIC2_SIZE"
     about["richter"] = {"saturn_files": {n: md5(b) for n, b in rfiles.items()}, "size": RIC2_SIZE,
                         "md5": md5(ric2[:RIC2_SIZE])}
+    write(out, about, where, ovl, povl)
+
+
+def disc_files():
+    """The disc's own files, as the launcher reads them (launcher/characters.py)."""
+    import characters
+    disc = characters.RawDisc(characters.track1(DISC))
+    cache = {}
+
+    def read(p):
+        if p not in cache:
+            cache[p] = disc.read(p)
+            if not cache[p]:
+                raise SystemExit(f"{DISC} has no {p}")
+        return cache[p]
+    return read
+
+
+def write(out, about, where, ovl, povl):
     (out / "sat-maria.json").write_text(json.dumps(about, indent=1))
     print(f"sat-maria.bps and -partner.bps: {about['stored']} of {len(ovl) + len(povl)} bytes not from the disc, "
           f"{len(where)} arrays ({sum(w[1] for w in where.values())} bytes) left for the launcher")

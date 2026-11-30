@@ -233,6 +233,18 @@ def sotn_ultimate_richter_and_ultimate_maria(run):
     characters_play(run, (5, 3))
 
 
+@session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(0, 4))
+def sotn_ultimate_alucard_and_saturn_maria(run):
+    """Alucard and Saturn Maria on Ultimate's disc (#399): she's built in Ultimate's tree from its own
+    Saturn Maria (characters/maria-saturn ULTIMATE=1), her patch from its RIC.BIN, and made as its
+    v1.5 makes her. She plays in her game, and Alucard's draws her from her partner build."""
+    from coop_env import TOOLS
+    from scenarios_m13 import _partner_pair
+    characters_play(run, (0, 4))
+    run.s.b.screenshot().save(TOOLS["out"] / "sotn_ultimate_alucard_and_saturn_maria" / "saturn_maria.png")
+    _partner_pair(run, 0, 4)
+
+
 @session_scenario(starts=("entrance", "entrance"), discs=ULT)
 def sotn_ultimate_saturn_weapon_on_partner(run):
     """A Saturn weapon (the Astral Dagger, weapon 62, from Ultimate's WEAPON2.BIN) reaches the partner

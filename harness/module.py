@@ -74,7 +74,8 @@ def maria_blob(disc=None):
 
 def ultimate_blobs(disc):
     """What the launcher gives a game on the co-op Ultimate disc (app.blob, D238): Co-op and Ultimate
-    Maria from its own patches, and Ultimate Richter from its RIC2.BIN. None without its patches."""
+    Maria from its own patches, Saturn Maria from hers and the dev Saturn disc (when it's there,
+    LOCAL.md), and Ultimate Richter from its RIC2.BIN. None without its patches."""
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "launcher"))
     import characters
@@ -88,7 +89,11 @@ def ultimate_blobs(disc):
         characters.maria_blob(iso, out, blob)
     if not ric.exists() or disc.stat().st_mtime > ric.stat().st_mtime:
         characters.ultimate_disc_richter_blob(disc, ric)
-    return characters.blobs(blob.read_bytes(), ric.read_bytes())
+    sat, cues = made / "saturn-maria.blob", sorted((REPO / "disks/saturn-disc").glob("*.cue"))
+    if cues and (out / "sat-maria.json").exists() and (
+            not sat.exists() or max((out / "sat-maria.json").stat().st_mtime, disc.stat().st_mtime) > sat.stat().st_mtime):
+        characters.saturn_maria_blob(cues[0], disc, out, sat)
+    return characters.blobs(blob.read_bytes(), sat.read_bytes() if sat.exists() else None, ric.read_bytes())
 
 
 def characters_blobs(maria):

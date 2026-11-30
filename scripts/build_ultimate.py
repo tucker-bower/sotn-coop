@@ -340,11 +340,12 @@ def coop_build(out):
 
 # --- the characters built for this game (launcher/ultimate.py character_patches())
 
-def characters(out):
-    """Co-op Maria and Ultimate Maria, built against this tree's headers: Ultimate's g_Status is laid
-    out its own way, so retail's builds read the wrong HP and hearts here. Their patches are from the
-    player's DXC maria.bin, as retail's are. (Co-op Richter is on the disc: coop_build. Ultimate
-    Richter is its own RIC2.BIN, which the launcher reads from the disc.)"""
+def characters(out, coop):
+    """Co-op Maria, Ultimate Maria and Saturn Maria, built against this tree's headers: Ultimate's
+    g_Status is laid out its own way, so retail's builds read the wrong HP and hearts here. The first
+    two's patches are from the player's DXC maria.bin, as retail's are; Saturn Maria's from `coop`'s
+    RIC.BIN. (Co-op Richter is on the disc: coop_build. Ultimate Richter is its own RIC2.BIN, which
+    the launcher reads from the disc.)"""
     pspus = TREE / "disks/pspus"  # where their Makefiles find the DXC disc's files (Ultimate's own is disks/psp)
     if not pspus.exists():
         pspus.symlink_to((DECOMP / "disks/pspus").resolve())
@@ -352,6 +353,14 @@ def characters(out):
         run("make", "-s", "-C", f"mods/co-op/characters/{name}", f"ROOT={TREE}", env=venv_env(), quiet=True)
     out.mkdir(parents=True, exist_ok=True)
     run(sys.executable, REPO / "characters/maria-dx/make_patches.py", out, cwd=REPO, env={**os.environ, "COOP_DECOMP": str(TREE)})
+    # Saturn Maria: this tree's own (its src/ric, headers and art: ULTIMATE=1), her patch from the
+    # co-op disc's RIC.BIN, which is Ultimate's. Needs the dev Saturn disc (LOCAL.md), as retail's does.
+    if not (DECOMP / "disks/saturn").is_dir():
+        log("no dev Saturn disc (disks/saturn): Saturn Maria isn't built for this game")
+        return
+    run("make", "-s", "-C", REPO / "characters/maria-saturn", f"ROOT={TREE}", "ULTIMATE=1", env=venv_env(), quiet=True)
+    run(sys.executable, REPO / "characters/maria-saturn/make_patches.py", out, cwd=REPO,
+        env={**os.environ, "COOP_DECOMP": str(TREE), "COOP_DISC": str(coop.with_suffix(".cue"))})
 
 
 # The module's per-stage tables hold both builds' facts, read from both trees: Ultimate rebuilt
@@ -431,7 +440,7 @@ def main():
     if args.record:
         return record()
     if args.characters:
-        return characters(ENV / "ultimate/out/maria")
+        return characters(ENV / "ultimate/out/maria", big_folder() / f"sotn_coop_ultimate_v{PIN['version']}.bin")
     import disk_space
     disk_space.check()
     folder = big_folder()
@@ -449,7 +458,7 @@ def main():
     log("the patch")
     patch = patcher.make(base, coop, ENV / "ultimate/out", args.version, game=f"ultimate-{PIN['version']}")
     log("the characters, for this game")
-    characters(ENV / "ultimate/out/maria")
+    characters(ENV / "ultimate/out/maria", coop)
     print(f"built {coop} and {patch} ({patch.stat().st_size} bytes), and the Marias' patches")
 
 
