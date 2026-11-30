@@ -10,7 +10,7 @@
   - Reddit emails a notice for every reply to our posts. 41 have come so far; this change makes `fetch_reports.py` save those too, into `local/reddit/`.
 - **CI is dead.** `ci.yml` needs a self-hosted runner. None is registered, and the repo has never had a workflow run. A self-hosted runner on a public repo would also run code from forks' pull requests on Tucker's PC, so we shouldn't revive it as it is.
 - **Only this PC can run the game tests.** They need the retail disc images, which can't go to the cloud. So a cloud-scheduled agent can triage reports, but only this machine can fix and verify.
-- **Fixture tax.** After any module change, `rebuild_fixtures.sh` takes about 15 minutes, because savestates hold the module's code.
+- **Fixture tax.** After any module change, `rebuild_fixtures.sh` takes about 15 minutes, because savestates hold the module's code, and `build_ultimate.py` rebuilds co-op on SOTN Ultimate. `nightly.py` runs both before its agent whenever main's game code changed since its fixtures were built (a merged PR), so the agent always tests the game main holds.
 - **The app ships the test harness.** `build_release.sh` copies `harness/{emu,session,coop_env,module,savestates,bots}.py` into the installer (#222).
 - **Size.** `launcher/app.py` is 3,226 lines, and `module/partner.c` 2,223.
 - **There's no guide for human contributors.** `AGENTS.md` is written for agents. `bootstrap.sh` has run on only one clean machine (#87).
