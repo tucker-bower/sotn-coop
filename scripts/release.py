@@ -31,7 +31,7 @@ MOD = Path(__file__).resolve().parent.parent
 REPO = "tucker-bower/sotn-coop"
 ALLOWED = {".py", ".pyd", ".pyc", ".dll", ".exe", ".zip", ".txt", ".json", ".md", ".bps", ".map", ".toml",
            ".pth", ".cat", ".ttf", ".typed", ".pyi", ".cfg", ".ini", ".h", ".c", ".pxd", ".pyx", ".png", ".ico",
-           ".tcl", ".jar", ".xml", ".so", ""}
+           ".tcl", ".jar", ".xml", ".so", ".mjs", ""}  # .mjs: our Ultimate builder runner (D238)
 MAX_FILE = 40 * 2 ** 20  # anything bigger than this would be a disc, not a program file
 
 
