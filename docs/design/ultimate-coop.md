@@ -29,14 +29,25 @@
 ## What we already have from it
 Ultimate Richter, Saturn Maria and Ultimate Maria are in our lobby (D180–D184). Each player's launcher makes them from their own Saturn and PSP discs, using Python ports of Ultimate's converters. These are Ultimate's v1.2 characters on the retail game: they have none of v1.4–1.5's changes, and none of Ultimate's castle, items, dubs or menus.
 
+## How Ultimate's builder works
+`builder.html` (12 MB, one page) holds five scripts:
+- the audio core and the Saturn asset converter, both WebAssembly;
+- the builder itself, TypeScript bundled into one script;
+- a manifest of where each converter's bytes go, with an MD5 for each;
+- an xdelta from the retail PS1 track to a "hollow" Ultimate disc, with every byte that comes from the Saturn or PSP disc blanked.
+
+The builder applies the xdelta, fills the blanks from the player's Saturn (T-9527G) and PSP (ULUS-10277) discs, and checks the whole disc's MD5. Those are the same Saturn and PSP discs our launcher already takes for the Ultimate characters.
+
 ## Options
-1. **Co-op compiled into Ultimate's build, shipped as a patch to Ultimate's own disc (recommended).**
-   - We keep a branch of Ultimate's fork with `patches/sotn-decomp.patch` merged in, and build it with Ultimate's `build_disc.sh` plus our module.
-   - We ship a patch from the Ultimate v1.5 disc to "Co-op Ultimate".
-   - The player makes the Ultimate disc with Ultimate's builder, as Ultimate's players already do. Mods › SOTN Ultimate then checks it by MD5 and applies our patch.
-   - Every Ultimate feature is native, and co-op's work is making each one sync.
-2. **Port Ultimate's features into our retail build, one at a time.** We already did this for the characters. But the areas, dubs and music need the Saturn and PSP conversions that are the bulk of Ultimate's builder (TypeScript, WebAssembly, Rust). It would be months of work, and it would always trail Ultimate.
-3. **Option 1, with our launcher running Ultimate's builder**, so the player hands the three discs to us. It's one step fewer for players, but we'd ship Node and WebAssembly modules, or port them. It's worth a later look; not for 1.5.0.
+In every option, co-op is compiled into Ultimate's build. We keep a branch of Ultimate's fork with `patches/sotn-decomp.patch` merged in, build it with Ultimate's `build_disc.sh` plus our module, and ship a patch from the Ultimate disc to "Co-op Ultimate". Every Ultimate feature is then native, and co-op's work is making each one sync. The options differ in who makes the Ultimate disc.
+1. **An Ultimate mod preset: our launcher runs Ultimate's own builder (recommended).**
+   - Mods › New preset › SOTN Ultimate. The launcher builds the Ultimate disc from the PS1, Saturn and PSP discs it already holds, then applies our patch. The player never sees Ultimate's builder page.
+   - We choose the Ultimate version. Each of our releases names one Ultimate release: its `builder.html` from Ultimate's GitHub release, checked by SHA-256, and the co-op patch made for it. A newer Ultimate reaches players with our next release, once it passes our tests.
+   - The builder's scripts run unchanged in Node, without a browser. The spike shows it: the exact v1.5 disc in 8 minutes, using 2.8 GB of memory.
+   - On a PC, the launcher downloads the pinned Node and `builder.html` the first time a player makes the preset (about 30 MB and 12 MB, each checked by SHA-256), from nodejs.org and Ultimate's GitHub release. The installer doesn't grow, and we don't redistribute Ultimate's code.
+   - On Android there's no Node. The ways in are nodejs-mobile (about 40 MB more in the APK) or the phone's own WebView running the page. Both are untried, and the build needs 2.8 GB of memory.
+2. **The player makes the Ultimate disc with Ultimate's builder page**, as Ultimate's players do now, and Mods › SOTN Ultimate checks it by MD5 and applies our patch. It's simpler for us, but it's three more discs to pick in a web page, and players can make a version we don't support. It stays as the Android fallback if option 1 can't run there.
+3. **Port Ultimate's builder to Python**, as we did for the characters' converters. It's about 20,000 lines of TypeScript, plus the two WebAssembly modules (FFmpeg's ATRAC3 decoder and a Rust converter), and every output must match bit for bit. It would be months of work, and it would trail each Ultimate release.
 
 The layering we use for ASS and the randomizer, a three-way merge of sectors, can't work here. Co-op changes 36 instruction words at DRA's retail addresses, and Ultimate's DRA has its code moved.
 
@@ -84,7 +95,10 @@ The layering we use for ASS and the randomizer, a three-way merge of sectors, ca
    - switching costume or version mid-game, which changes the partner's sprite set;
    - Classic or Ultimate, switched mid-game, which reopens or closes gates in both castles.
 7. **The launcher.**
-   - Mods › SOTN Ultimate explains Ultimate's builder, takes its disc, checks the MD5 and applies our patch.
+   - A new mod kind, `{"kind": "ultimate", "version": "1.5"}`, in Mods › New preset. It needs the Saturn and PSP discs, so it asks for them if they're missing.
+   - Making it: fetch and check Node and `builder.html`, run the builder on the three discs with progress shown, check the MD5, apply our patch, and delete the Ultimate image. Only the co-op disc is kept.
+   - Partners compare the preset's mods as they do now, so both must have the same Ultimate version.
+   - Ultimate doesn't combine with the other mods yet. ASS and the randomizer layer onto retail DRA.
    - The lobby lists Ultimate's characters.
    - The castle settings show Ultimate's options.
 8. **Tests.**
@@ -114,10 +128,14 @@ The layering we use for ASS and the randomizer, a three-way merge of sectors, ca
   - the opening video;
   - the prologue as Richter, with the module's heartbeat counting (12,253 frames).
 - **The patch is small and carries nothing of Ultimate's.** The patch from Ultimate v1.5 to co-op Ultimate is 1.4 MB. Only 2,924 bytes change inside Ultimate's image: the hooks, the boot stub and the disc directory. The rest is our own files.
-- **Not tried yet:** two linked games, Ultimate's new areas, saves, and anything in the "What co-op has to learn" list.
+- **Ultimate's release builder runs headless.**
+  - Node loaded the v1.5 `builder.html`'s own scripts in a `vm` context, with no browser and none of its code changed. It made the disc from our three disc images.
+  - The MD5 matches the release.
+  - It took 7 minutes 58 seconds, with 2.8 GB of memory at the peak.
+- **Not tried yet:** Android, two linked games, Ultimate's new areas, saves, and anything in the "What co-op has to learn" list.
 
 ## Acceptance criteria (1.5.0)
-- [ ] Mods › SOTN Ultimate makes a co-op disc from the player's Ultimate v1.5 disc; a disc with another MD5 is refused with the reason.
+- [ ] On a PC, Mods › New preset › SOTN Ultimate makes the co-op Ultimate disc from the PS1, Saturn and PSP discs the launcher holds. Its MD5 is the one our release names, and a wrong disc is refused with the reason.
 - [ ] The patch carries no Saturn, PSP or PS1 data: `release.py`'s game-data check runs on it.
 - [ ] Two games on the Ultimate disc play together through the `ultimate` category's tests, each with two real games.
 - [ ] Ultimate's balance, dub, boss looks and cutscene skip are castle rules, the same in both games, and kept with the castle.
@@ -125,7 +143,8 @@ The layering we use for ASS and the randomizer, a three-way merge of sectors, ca
 - [ ] The gate and `--full` pass on the retail build, unchanged.
 
 ## Risks
-- **Ultimate moves fast.** Each of its releases needs a rebuilt co-op patch, and a player on an Ultimate disc we don't have a patch for can't play co-op until we make one. The nightly can rebuild and test a new tag, with a human-readable note if the merge doesn't go through cleanly. The plan is to support one Ultimate version at a time, the latest.
+- **Ultimate moves fast.** Each of its releases needs a rebuilt co-op patch. The preset pins the version, so players never hold one we don't support. The nightly can rebuild and test a new tag, with a human-readable note if the merge doesn't go through cleanly. We support one Ultimate version at a time, the latest one we've tested.
+- **The pinned downloads.** If Ultimate's author removes an old release, a pinned `builder.html` can't be fetched. Our own GitHub release could carry a copy, since it's AGPL like us.
 - **Two builds.** Every co-op change has to build and pass on both the retail disc and Ultimate. The `ultimate` category keeps that cheap; a full second suite would not.
 - **DRA room.** Ultimate's DRA has 4 bytes of slack. Our hooks retarget existing calls and add none, but a future hook that needs bytes would have to free them in both builds.
 - **Their pause menus and START.** Co-op already special-cases pausing. Ultimate's Richter and Maria menus are new code paths for that.

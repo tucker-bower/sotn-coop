@@ -8,6 +8,17 @@ pygame on Android finds no system fonts (`android/main.py` turns its fc-list sea
 ## Android version codes (checked on the emulator, 2026-11-29)
 Android installs an APK over the installed one only if its version code isn't lower (`INSTALL_FAILED_VERSION_DOWNGRADE`); an equal one installs either way and keeps the app's data. python-for-android makes the code `"10" + minSdk + the version's parts, two digits each` (1.4.9 → `102410409`) unless `--numeric-version` is given. An uninstall deletes `Android/data/<package>`, which holds our players' castles, so going back needs one fixed code (D237).
 
+## Running Ultimate's builder without a browser (checked 2026-11-29, v1.5)
+The release's `builder.html` runs unchanged in Node 22:
+- **The scripts:** the five `<script>` blocks are, in order, `AudioCore` and `SaturnAssets` (Emscripten), `SotnBuilder` (the TypeScript bundle), `const MANIFEST`, and the page's own code with `const PATCH_B64`.
+- **Running them:** load the first four in a `vm` context that has `atob`, `WebAssembly`, `TextDecoder` and `performance`, and decode the patch.
+- **The build:** call `SotnBuilder.build.buildDisc({ps1, ps1Fs, saturn, psp}, patch, MANIFEST, {audio, satconv}, log)`.
+  - Each disc is an `IsoFs.open()` of a `{size, read(offset, length)}` source.
+  - The tools are `() => AudioCore({})`, and `() => SaturnAssets({preRun: [m => m.ENV.SOTN_MOD_UNCAPPED = "1"]})`.
+- **Cost:** 8 minutes and 2.8 GB of memory. Most of the time goes to applying the patch (2.7 minutes), the Saturn music, and the PSP and Japanese voices.
+- **The discs it takes:** the PS1 US Track 1 (MD5 `acbb3a2e…`), the Saturn JP Track 1 (T-9527G, 204,813 sectors), and the PSP US ISO (ULUS-10277, 542,656 sectors).
+- **Its own command-line version:** `tools/builder/node/build_disc.ts` wants the patch and manifest as separate files.
+
 ## Building SOTN Ultimate from source (checked 2026-11-29, v1.5)
 Its `build_disc.sh` assumes a tree that has been built before. From a fresh clone at a release tag, it took these steps to get the release's exact MD5:
 1. `git submodule update --init --recursive`, a venv with `tools/requirements-python.txt` and the mod's `requirements.txt`, our env's `bin/cc1-psx-26`, and `cargo build --release` of `tools/sotn_str`. Link `disks/us`, `disks/saturn` (the Saturn disc's files) and `disks/psp` (`PSP_GAME/USRDIR/res/ps`).
