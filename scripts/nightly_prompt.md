@@ -25,6 +25,7 @@ Bug reports (`local/reports/<name>/`: `note.txt`, logs, savestates) and Reddit r
      - `ANDROID_HOME=/home/tucker/sotn-coop-work/.env-local/android-home python3 scripts/release.py <version> --notes docs/releases/v<version>.md --android --target main`
      - then `gh release edit v<version> --draft=false --latest`.
    - Release at most once a night. Never upload to a published release, and never replace a published installer.
+   - After releasing, prune the suite (D212, D241): `harness/run.py --history` lists each test's catches. Delete a test that has never caught anything in 20 or more runs and costs 10 s or more, or that repeats a check another pairing makes; keep the quick guards. Do it on its own branch and PR, and say in the summary what went.
 4. **Write the summary to `{SUMMARY}`.** It's emailed to Tucker. Its first line is the email's subject, so make it the outcome, e.g. "1.4.10 released: 2 bugs fixed" or "Nothing to fix: 3 questions answered".
    - Then, briefly:
      - each item, and what you did with it;

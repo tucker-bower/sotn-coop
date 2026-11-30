@@ -100,7 +100,7 @@ STAGE_IDS = {"nz0": 0x0C, "lib": 0x02, "dai": 0x06, "cen": 0x08, "top": 0x0B, "d
 # name: (base start, stage, entity layout, entity x, y, which side A comes from, the castle flag
 # that marks the scene seen: include/castle_flags.h; it's cleared in both games first)
 ROOM_SCENES = {
-    "maria_alchemy_lab": ("Alchemy Laboratory", "nz0", 15, 128, 128, "left", 0x85),  # MET_MARIA_IN_NZ0
+    # (Maria in the Alchemy Laboratory went with D241: session_ultimate's psp_dub_scene_together plays it)
 }
 
 

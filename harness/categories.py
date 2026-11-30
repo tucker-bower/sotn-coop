@@ -133,10 +133,10 @@ EVERYDAY = {
     # launcher and mods
     "launcher_castles", "launcher_crash_window", "launcher_library", "launcher_one_folder", "launcher_report",
     "launcher_rules", "launcher_screens_fit", "launcher_settings", "launcher_ship_lists", "launcher_shipped_cores", "launcher_ui",
-    "launcher_update", "patcher_layer", "patcher_modded", "patcher_round_trip",
+    "launcher_update", "patcher_layer", "patcher_modded",
     "ui_couch", "ui_menus", "ui_randomizer", "ui_startup",
     # rooms and widescreen
-    "char_select_session", "guest_gets_hurt", "guest_takes_heart", "mixed_soak_short", "no_effect_on_play",
+    "guest_gets_hurt", "guest_takes_heart", "mixed_soak_short", "no_effect_on_play",
     "partner_body_follows", "partner_vram_banks_draw", "shared_same_enemies", "targeting_nearer_player",
     "widescreen_stage_windows_every_stage",
 }

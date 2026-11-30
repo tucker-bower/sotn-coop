@@ -342,7 +342,7 @@ def sotn_ultimate_skeleton_leader_together(run):
 def sotn_ultimate_psp_dub_scene_together(run):
     """Ultimate's PSP dub (#52, #400): with the castle's dub the PSP's (its default), A meets Maria in
     the Alchemy Laboratory, a voiced scene; B, at the entrance, is pulled in, and both play it once
-    and end it together, as on retail (scene_maria_alchemy_lab)."""
+    and end it together. (Retail's scenes: maria_scene_richter_on_the_throne and the endings.)"""
     from coop_env import TOOLS
     from session_m12 import STAGE_IDS, arrive_in, scene_room, scene_together
     a, b = run.s.a, run.s.b
