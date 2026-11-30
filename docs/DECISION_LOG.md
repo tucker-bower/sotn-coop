@@ -1131,3 +1131,12 @@ Tucker is stepping back. A nightly agent on his PC fetches the inbox (F9 reports
 
 **D237: Players can install another version; every APK from 1.5.0 has one version code** (Tucker asked for going back, 2026-11-29; how: agent-default, `design/older-versions.md`)
 Options › Help › Install another version lists the published releases and installs one with the updater's checked download. Android refuses an APK with a lower version code, and an uninstall deletes the player's castles, so from 1.5.0 every APK has version code 102500000 (`android/build.sh`, checked by `scripts/release.py`). Options considered: a backup-and-restore on Android, and release notes only. Why: one screen on both, and nothing for a player to lose. Going back skips the version left; the installer deletes `app\` before copying.
+
+**D238: Co-op on SOTN Ultimate is a mod preset that runs Ultimate's own builder** (Tucker approved, 2026-11-29, #398, `design/ultimate-coop.md`)
+1.5.0's feature is co-op on SOTN Ultimate.
+- **How it's built:** co-op is compiled into Ultimate's own build, and we ship a patch from the Ultimate disc to co-op Ultimate.
+- **How players get it:** Mods › New preset › SOTN Ultimate makes the Ultimate disc with Ultimate's release `builder.html`, run headless from the PS1, Saturn and PSP discs the launcher already holds. It then applies the patch.
+- **First use:** the launcher downloads a pinned Node on a PC, or nodejs-mobile on Android, each checked by SHA-256.
+- **Versions:** each of our releases names one Ultimate version, so partners always match.
+- **Options considered:** the player using Ultimate's builder page themselves (kept as the fallback), and porting the builder to Python (months of work, and always behind Ultimate).
+- **Overlaps:** where Ultimate and co-op overlap, Ultimate's options become castle rules that are the same in both games, and the lobby offers both kinds of Richter and Maria.
