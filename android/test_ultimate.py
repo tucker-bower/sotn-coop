@@ -83,9 +83,9 @@ def main():
     while result is None and time.time() - t0 < 3600:
         log = tp.adb(serial, "logcat", "-d", "-s", "python:I", check=False)
         for line in log.splitlines():
-            if "COOP-UX-DONE" in line:
+            if "COOP-UX-DONE" in line and result is None:
                 result = json.loads(line.split("COOP-UX-DONE", 1)[1])
-            elif "Python for android ended" in line:
+            elif "Python for android ended" in line and result is None:  # (it ends after its report too)
                 result = {"passed": False, "error": "the app ended:\n" + "\n".join(log.splitlines()[-30:])}
         time.sleep(10)
     tar = subprocess.run([tp.ADB, "-s", serial, "exec-out", f"run-as {tp.PKG} tar c -C {tp.PRIV}/ux ultimate"],

@@ -1015,7 +1015,8 @@ def _ultimate(pg):
         g = d.launcher.view.games[0]
         import rules
         want = rules.encode_ultimate(rules.DEFAULTS) & 0xFF
-        return g.read("g_PlayableCharacter") == 0 and g.read(0x80097B90 + 0x14 + 11, "<B") & 0x6D == want
+        return (g.read("g_GameState") in (2, 5) and g.read("g_PlayableCharacter") == 0 and
+                g.read(0x80097B90 + 0x14 + 11, "<B") & 0x6D == want)
 
     def forget_disc(d):
         import library
@@ -1038,14 +1039,14 @@ def _ultimate(pg):
         ("key", pg.K_ESCAPE),
         ("screen", "Home"), ("key", pg.K_RETURN), ("screen", "Solo"),
         ("call", lambda d: setattr(d, "real_settings", True)), ("key", pg.K_RETURN),  # New castle
-        ("screen", "Name your castle"), ("pad", 0, A),
+        ("screen", "Name your castle"), ("type", "Ult"), ("key", pg.K_RETURN),  # named: the game types it (D126)
         ("screen", "Castle settings"), ("key", pg.K_DOWN), ("key", pg.K_DOWN), ("key", pg.K_RIGHT), ("wait", 3),
         ("shot", "castle-on-ultimate"),
         ("key", pg.K_UP), ("key", pg.K_UP), ("key", pg.K_RETURN),  # Start
         ("call", lambda d: setattr(d, "real_settings", False)),
         ("screen", "Press a button"), ("pad", 0, A), ("pad", 0, A),
         ("until", lambda d: d.heading == "Game"),
-        ("until", lambda d: d.view.games[0].read("g_GameState") in (2, 5) or d.waited > 30000, 40000),  # the prologue
+        ("until", lambda d: d.view.games[0].read("g_GameState") in (2, 5), 40000),  # the opening video, or play
         ("shot", "ultimate-game"),
         ("expect", alucard_with_choices, "past Player Select by itself, as Alucard, with the castle's choices"),
         ("key", pg.K_ESCAPE), ("screen", "Paused"), ("key", pg.K_UP), ("key", pg.K_RETURN),
