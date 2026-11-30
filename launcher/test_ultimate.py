@@ -161,6 +161,18 @@ document.getElementById("x");
         check("is made from" in ultimate._plain("not an ISO 9660 disc image"),
               "and the launcher tells the player which discs Ultimate is made from")
 
+# --- the host reads a joint save's level and XP where its layout has them
+from link import jointsave  # noqa: E402
+retail, ult = bytearray(0x11CC), bytearray(0x11CC)
+struct_ = __import__("struct")
+struct_.pack_into("<II", retail, 0x238 + 0x284, 7, 700)
+struct_.pack_into("<II", ult, 0x238 + 0x284 + 0x14, 9, 900)
+ult[0x238 + 0x330:0x238 + 0x334] = b"SAT3"
+check(jointsave.save_fields(bytes(retail))[2:] == (7, 700) and jointsave.save_fields(bytes(ult))[2:] == (9, 900),
+      "a joint save's level and XP are read from retail's layout, or Ultimate's (marked SAT3)")
+raised = jointsave.with_exp(bytes(ult), 1234)
+check(struct_.unpack_from("<I", raised, 0x238 + 0x288 + 0x14)[0] == 1234, "and an Ultimate save's XP is raised where it is")
+
 # --- shipped
 for script in ("scripts/build_release.sh", "android/build.sh"):
     text = (HERE.parent / script).read_text()

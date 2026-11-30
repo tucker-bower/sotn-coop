@@ -56,6 +56,8 @@ static const u16 s_Bosses[] = {
     370, // The Creature
     372, // Doppleganger40
     379, // Dracula (final)
+    404, // SOTN Ultimate's Skeleton Leader (its gen_saturn_enemies.py: its records are 400-425,
+    408, // and its PSP Maria as a boss; no retail entity has either)
 };
 // 386 and 389, the inverted Colosseum's Minotaur and Werewolf, are its ordinary enemies (320 and
 // 280 HP, item drops), not bosses: they were listed, and meeting one pulled the partner in.
@@ -157,20 +159,21 @@ static s32 PlayersHere(void) {
 }
 
 #define ENEMY_DEFS 400 // g_EnemyDefs (assets/dra/us/enemydefs.yaml)
+#define ENEMY_DEFS_ULTIMATE 426 // SOTN Ultimate's: the Saturn's 26 more (one array size in both builds)
 
-static s16 s_BaseHp[ENEMY_DEFS]; // the table's own values, read once
+static s16 s_BaseHp[ENEMY_DEFS_ULTIMATE]; // the table's own values, read once
 static s32 s_HpPct = 100;        // what the table holds, in %
 
 static void UpdateHp(void) {
     EnemyDef* defs = g_api.enemyDefs;
     s32 want = RULE_PCT(enemyHpPct, 100) * PLAYERS_HP[PlayersHere() - 1] / 100;
-    s32 i, hp;
+    s32 i, hp, n = g_CoopLink.build == BUILD_ULTIMATE ? ENEMY_DEFS_ULTIMATE : ENEMY_DEFS;
 
     if (!defs) {
         return;
     }
     if (!s_HpRead) {
-        for (i = 0; i < ENEMY_DEFS; i++) {
+        for (i = 0; i < n; i++) {
             s_BaseHp[i] = defs[i].hitPoints;
         }
         s_HpRead = true;
@@ -178,7 +181,7 @@ static void UpdateHp(void) {
     if (want == s_HpPct || s_BossHere) { // never mid-fight
         return;
     }
-    for (i = 0; i < ENEMY_DEFS; i++) {
+    for (i = 0; i < n; i++) {
         hp = s_BaseHp[i] * want / 100;
         // Parts with no health, or that can't die, stay so.
         if (s_BaseHp[i] > 0 && s_BaseHp[i] < HP_MAX) {

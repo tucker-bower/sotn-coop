@@ -28,6 +28,13 @@ _INFO = 0x200                      # SaveData.info (include/game.h)
 _STAGE, _ROOM_X, _ROOM_Y = 0x28, 0x2C, 0x2E  # within SaveInfo
 _NAME = 0x200                      # SaveInfo.name: 12 chars, typed at the game's name entry
 _LEVEL, _EXP = 0x238 + 0x284, 0x238 + 0x288  # SaveData.status (PlayerStatus) .level, .exp
+# SOTN Ultimate's joint saves are in its own layout, marked "SAT3" in its status's last word
+# (module/arrive.c UltimateSaveLayout): from saveName on, its fields are 0x14 later
+_ULT_MAGIC, _ULT_SHIFT = 0x238 + 0x330, 0x14
+
+
+def _shift(blob):
+    return _ULT_SHIFT if blob[_ULT_MAGIC:_ULT_MAGIC + 4] == b"SAT3" else 0
 BOTH_DEAD_FRAMES = 4               # ticks both must be waiting before the launcher acts
 LINKED_FRAMES = 600                # a partner heard from within 10 s (module: PartnerLinked)
 PARTNER_SAVE_FRAMES = 300          # waiting this long for the partner's save: save alone
@@ -48,16 +55,16 @@ def save_fields(blob):
     raw = blob[_NAME:_NAME + 12].split(b"\0")[0]
     name = "".join(chr(c) for c in raw if 32 <= c < 127).strip()
     stage = struct.unpack_from("<h", blob, _INFO + _STAGE)[0]
-    level, exp = struct.unpack_from("<II", blob, _LEVEL)
+    level, exp = struct.unpack_from("<II", blob, _LEVEL + _shift(blob))
     return name, stage, level, exp
 
 
 def with_exp(blob, exp):
     """blob with its XP raised to exp: its game levels up to match, the normal way, in play."""
-    if struct.unpack_from("<I", blob, _EXP)[0] >= exp:
+    if struct.unpack_from("<I", blob, _EXP + _shift(blob))[0] >= exp:
         return blob
     out = bytearray(blob)
-    struct.pack_into("<I", out, _EXP, exp)
+    struct.pack_into("<I", out, _EXP + _shift(blob), exp)
     return bytes(out)
 
 

@@ -451,7 +451,9 @@ def _swing_drawn(run, chars, button, item=None, settle=0, equipment=None):
         if b.read(drawn_sym, "<I"):
             drawn_at = i
             break
-    run.expect(drawn_at is not None, "B draws A's swing", sprites=b.mailbox("partner_sprite_count"))
+    run.expect(drawn_at is not None, "B draws A's swing", sprites=b.mailbox("partner_sprite_count"),
+               body_weapon_frames=b.read(symbols()["g_CoopBodyWeaponFrames"], "<I"),
+               a=str(a.mailbox("self_presence")), b_sees=str(b.mailbox("partner_presence")), b=str(b.mailbox("self_presence")))
     run.step(settle)
     b.unlink()  # B's host stops writing: the test sets B's partner sprites itself
     state = b.save_state()

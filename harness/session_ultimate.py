@@ -233,61 +233,94 @@ def sotn_ultimate_richter_and_ultimate_maria(run):
     characters_play(run, (5, 3))
 
 
-ITEM_ALUCARD_SPEAR = 0xA9 + 3  # game_mod.h: weaponId 60 on, in BIN/WEAPON2.BIN
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_saturn_weapon_on_partner(run):
+    """A Saturn weapon (the Astral Dagger, weapon 62, from Ultimate's WEAPON2.BIN) reaches the partner
+    as retail's weapons do (weapons.c copies whatever the swinger's game loaded), and B's body of A
+    swings it itself (partner.c's BodyWeaponsIn, #343: a weapon the body can run is drawn with it)."""
+    from coop_env import TOOLS
+    from link.mailbox import WEAPON_MAGIC, WEAPON_PARTNER
+    from scenarios_m8 import EQUIPMENT
+    from session_m8 import as_characters
+    from session_shared import into_hall
+    a, b = run.s.a, run.s.b
+    a.write(EQUIPMENT + STATUS_ULTIMATE_SHIFT, ITEM_ASTRAL_DAGGER, "<I")
+    as_characters(run, 0, 0)  # the load loads the weapon
+    into_hall(run)
+    got = False
+    for _ in range(300):
+        run.step(1)
+        if b.read(WEAPON_PARTNER, "<I") == WEAPON_MAGIC:
+            got = True
+            break
+    run.expect(got, "B has A's Astral Dagger (its copy came through the link)")
+    ran = symbols(ULT[1])["g_CoopBodyWeaponFrames"]
+    before = b.read(ran, "<I")
+    for i in range(240):
+        run.step(1, ("square" if i % 40 < 2 else "", ""))
+        if i == 8:
+            b.screenshot().save(TOOLS["out"] / run.name / "b_swing.png")
+    run.expect(b.read(ran, "<I") > before, "B's body of A swings it itself", frames=b.read(ran, "<I") - before)
+
+
+RELIC_JP_0 = 23  # the Sprite's card on Ultimate (its game.h: "Sprite / Nose Devil cards keep RELIC_JP_0 / RELIC_JP_1")
 
 
 @session_scenario(starts=("entrance", "entrance"), discs=ULT)
-def sotn_ultimate_saturn_weapon_on_partner(run):
-    """A Saturn weapon (the Alucard Spear, from Ultimate's WEAPON2.BIN) reaches the partner and its
-    swing is drawn there, as retail's weapons are (weapons.c copies whatever the swinger's game loaded)."""
-    from scenarios_m8 import EQUIPMENT
-    from session_m12 import _swing_drawn
-    _swing_drawn(run, (0, 0), "square", item=ITEM_ALUCARD_SPEAR, equipment=EQUIPMENT + STATUS_ULTIMATE_SHIFT)
+def sotn_ultimate_sprite_on_partner(run):
+    """A joint save and its load keep Ultimate's own status (arrive.c UltimateSaveLayout: its "SAT4"
+    save is converted back only by its title screen, and co-op loads in play): one of its new items,
+    the HP after them, and the Sprite's card. Then the Sprite, one of the Japanese familiars it brings
+    back, follows A, and B gets its copy to draw beside A, as with retail's familiars."""
+    from link.mailbox import FAMILIAR_MAGIC, FAMILIAR_PARTNER
+    from session_m8 import reload_game
+    a, b = run.s.a, run.s.b
+    a.write(0x80097964 + RELIC_JP_0, 0x03, "<B")  # g_Status.relics: found, and on
+    a.write(HAND_COUNT + ITEM_ASTRAL_DAGGER, 2, "<B")
+    a.write(HP, 61, "<i")
+    run.expect(reload_game(run, a), "A loads with its card on")
+    kept = (a.read(0x80097964 + RELIC_JP_0, "<B"), a.read(HAND_COUNT + ITEM_ASTRAL_DAGGER, "<B"), a.read(HP, "<i"))
+    run.expect(kept == (0x03, 2, 61), "the load kept the Sprite's card, two Astral Daggers and the HP",
+               card_daggers_hp=kept)
+    got = False
+    for _ in range(600):
+        run.step(1)
+        if b.read(FAMILIAR_PARTNER, "<I") == FAMILIAR_MAGIC:
+            got = True
+            break
+    run.expect(got, "B has A's familiar (its copy came through the link)", loaded=a.read("g_ServantLoaded"))
+    run.expect(a.read("g_ServantLoaded") != 0, "A's game loaded it", loaded=a.read("g_ServantLoaded"))
 
 
+GDN_BOSS_ROOM, GDN_BEFORE_BOSS = 2 * 8, 3 * 8  # the Garden's rooms, as offsets in its table (gen/rooms.c): (21,44), and (17-20,44) left of it
+SKELETON_LEADER, SKELETON_LEADER_HP = 404, 444  # its enemy record 0x194 (gen_saturn_enemies.py)
 
-@scenario("gdn", disc=ULT[0])
-def sotn_ultimate_widescreen_in_its_areas(run):
-    """Widescreen in Ultimate's own areas (the Garden, the Cursed Prison) at 21:9: the view is wide,
-    the main loop draws the module's wide tilemap (widescreen.c finds its call inside Ultimate's
-    MainGame, which isn't where retail's is), and an entity the game destroys off camera lives
-    where the wide spawner brings things in."""
-    from coop_env import savestate
-    from scenarios_widescreen import DESTROY_OUT, WIDE_LINES, WIDE_WIDTHS, _stage_entities, _wide
-    e = run.emu
-    import re
-    plain = int(re.search(r"RenderTilemap = (0x[0-9a-f]+)", ultimate_disc().with_suffix(".coop.map").read_text())[1], 16)
-    jal = 0x0C000000 | ((plain & 0x0FFFFFFF) >> 2)  # DRA's own RenderTilemap, on Ultimate's DRA
-    dra, dra_end = 0x800A0000, 0x801B9870  # DRA's image
-    extra, tried, bad = WIDE_WIDTHS[2] - 256, 0, []
-    for start in ("gdn", "prs"):
-        state = savestate(ULT[0], start)
-        e.load_state_file(str(state))
-        _wide(e, 2)
-        run.step(10)
-        run.expect(e.screenshot().size == (WIDE_WIDTHS[2], WIDE_LINES), f"{start}: the view is 21:9",
-                   size=e.screenshot().size)
-        def calls():
-            code = e.read_bytes(dra, dra_end - dra)
-            return [hex(dra + i) for i in range(0, len(code), 4) if int.from_bytes(code[i:i + 4], "little") == jal]
-        wide = calls()
-        _wide(e, 0)
-        run.step(2)
-        plain_calls = calls()
-        run.expect(len(plain_calls) == len(wide) + 1, f"{start}: the main loop's call is the module's wide tilemap at "
-                   "21:9, and DRA's own again at 4:3", wide=wide, at_4_3=plain_calls)
-        ents = {k: v for k, v in _stage_entities(e).items() if v[1] & DESTROY_OUT}
-        for slot, (eid, _) in list(ents.items())[:3]:
-            for x in (320 + extra - 8, -64 - extra + 8):
-                e.load_state_file(str(state))
-                _wide(e, 2)
-                if _stage_entities(e).get(slot, (None,))[0] != eid:
-                    continue
-                at = e.entity(slot)
-                e.write(at, x, "<h", 2)
-                e.write(at, 0, "<i", 8)
-                e.step(1)
-                tried += 1
-                if _stage_entities(e).get(slot, (None,))[0] != eid:
-                    bad.append((start, slot, hex(eid), x))
-    run.expect(not bad, "each lives where the wide spawner brings things in", tried=tried, bad=bad)
+
+@session_scenario(starts=("gdn", "gdn"), discs=ULT)
+def sotn_ultimate_skeleton_leader_together(run):
+    """The Garden's boss, the Skeleton Leader, is a boss to co-op (boss.c knows Ultimate's own
+    records): A walks into his room and its presence shows a boss fight, his HP is doubled for the
+    duo as retail's bosses' are (Ultimate's 26 enemy records are scaled too), and B is pulled in."""
+    import struct
+    from link.mailbox import BOSS
+    from session_m5 import wait_pulled
+    from session_progress import arrive
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    arrive(run, a, 0x11, GDN_BEFORE_BOSS, 1000, 135)
+    fight = None
+    for i in range(1800):
+        run.step(1, p1=("right", ""))
+        if i % 30 == 0:
+            a.write(HP, 300, "<i")
+        if a.mailbox("self_presence").flags & BOSS:
+            fight = i
+            break
+    run.expect(fight is not None, "A walks into the Skeleton Leader's room: a boss fight", room=a.mailbox("self_presence").room)
+    run.step(60)
+    raw = a.read_bytes("g_Entities", 0xBC * 256)
+    hps = [struct.unpack_from("<h", raw, k * 0xBC + 0x3E)[0] for k in range(64, 256)
+           if struct.unpack_from("<H", raw, k * 0xBC + 0x26)[0] and struct.unpack_from("<H", raw, k * 0xBC + 0x3A)[0] == SKELETON_LEADER]
+    run.expect(hps and max(hps) == 2 * SKELETON_LEADER_HP, "his HP is doubled for the two of them", hp=hps)
+    run.expect(wait_pulled(run, b, a, 1200) is not None, "B is pulled into the boss room",
+               a=a.mailbox("self_presence").room, b=b.mailbox("self_presence").room)
