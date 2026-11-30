@@ -12,6 +12,26 @@ COOP_DISC = Path(os.environ["COOP_DISC"]) if os.environ.get("COOP_DISC") else TO
 COOP_MAGIC = 0x504F4F43  # 'COOP'
 
 
+def ultimate_disc():
+    """Co-op on SOTN Ultimate (scripts/build_ultimate.py: in big_files/ultimate, or .env/ultimate), or
+    COOP_ULTIMATE_DISC=<.cue>."""
+    if os.environ.get("COOP_ULTIMATE_DISC"):
+        return Path(os.environ["COOP_ULTIMATE_DISC"])
+    import json
+    ours = Path(__file__).resolve().parent.parent  # (coop_env's REPO is the decomp)
+    version = json.loads((ours / "patcher/mods/ultimate.json").read_text())["version"]
+    name = f"sotn_coop_ultimate_v{version}.cue"
+    try:
+        import tomllib
+        big = tomllib.loads((ours / "env.toml").read_text()).get("paths", {}).get("big_files", "")
+    except (OSError, ValueError, ImportError):
+        big = ""
+    for folder in ([Path(big) / "ultimate"] if big else []) + [TOOLS["out"].parent / "ultimate"]:
+        if (folder / name).exists():
+            return folder / name
+    return TOOLS["out"].parent / "ultimate" / name
+
+
 def symbols(disc=None):
     """The module's symbols for that disc (default COOP_DISC): build_disc.sh keeps the map next
     to each disc it builds, so a newer build elsewhere can't shift them. Else the build's map."""

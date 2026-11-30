@@ -44,6 +44,8 @@ CATEGORIES = {
     "mods": ("Other mods' discs: the randomizer, editor hacks, the patcher", r"mod_|patcher_|rando", ()),
     "inverted": ("The inverted castle", r"inverted|final_boss|shaft|crawl_r", ("session_inverted",)),
     "widescreen": ("Widescreen views (design/M19)", r"widescreen", ("scenarios_widescreen", "session_widescreen")),
+    "ultimate": ("Co-op on SOTN Ultimate's disc (design/ultimate-coop.md), and its preset",
+                 r"sotn_ultimate|launcher_ultimate", ("session_ultimate",)),
 }
 
 # Source file (a prefix of its path) -> the categories a change there touches. A file not listed
@@ -79,9 +81,13 @@ PATHS = {
     "module/shared.c": ("rooms", "bosses"),
     "module/pvp.c": ("pvp",),
     "module/message.c": ("launcher",),
-    "module/link.h": ("rooms", "progression", "traversal", "network"),  # the mailbox: link_layout checks the host's copy
-    "module/": ("rooms", "progression", "traversal"),  # coop.c, boot.c and the rest: the core
-    "patches/sotn-decomp": ("rooms", "progression", "traversal", "richter", "maria"),
+    "module/link.h": ("rooms", "progression", "traversal", "network", "ultimate"),  # the mailbox: link_layout checks the host's copy
+    "module/": ("rooms", "progression", "traversal", "ultimate"),  # coop.c, boot.c and the rest: the core (on both games)
+    "patches/sotn-decomp": ("rooms", "progression", "traversal", "richter", "maria", "ultimate"),
+    "patches/ultimate/": ("ultimate",),
+    "scripts/build_ultimate.py": ("ultimate",),
+    "patcher/mods/ultimate.json": ("ultimate",),
+    "launcher/ultimate": ("ultimate", "launcher"),
     "patches/swanstation": ("network", "launcher"),
     "link/": ("network",),
     "launcher/rules.py": ("rules", "launcher"),

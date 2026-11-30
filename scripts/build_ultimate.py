@@ -230,14 +230,15 @@ def setup():
         o.unlink()
     log("Ultimate's own build: the release disc, and its DRA map")
     plain = big_folder() / f"sotn_ultimate_v{PIN['version']}.bin"
-    if not ultimate_build(coop=False, out=plain, check=False):
-        # The first time, Ultimate's charmenu step reads sectors only make disk has written yet:
-        # once by hand, then again
+    for attempt in range(3):
+        # On a fresh tree, Ultimate's charmenu step reads sectors and DRA symbols only make disk has
+        # written yet: it fails twice, with Ultimate's own steps by hand between (2026-11-29)
+        if ultimate_build(coop=False, out=plain, check=attempt == 2):
+            break
         env = {**env, "SOTN_MOD_NO_DIRT": "1"}
         run(env["VIRTUAL_PYTHON"], "build_selric2.py", cwd=TREE / "mods/sotn-ultimate/tools", env=env,
-            check=False, quiet=True)
+            check=False, quiet=True, stderr=subprocess.DEVNULL)
         run("make", "disk", env=env, check=False, quiet=True, stderr=subprocess.DEVNULL)
-        ultimate_build(coop=False, out=plain)
     if file_md5(plain) != PIN["disc"]["md5"]:
         sys.exit("Ultimate's own build here doesn't make the release's disc (its MD5 differs)")
     plain.with_suffix(".cue").write_text(f'FILE "{plain.name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
