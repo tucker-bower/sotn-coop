@@ -213,7 +213,8 @@ def saturn_maria_blob(saturn_disc, coop_disc, patches, out):
     except bps.PatchError as e:
         raise DiscError(f"Your co-op disc's Richter isn't the one Saturn Maria was made for ({e}).") from e
     v15 = about.get("v15", False)  # for SOTN Ultimate's game: as its v1.5 makes her
-    made = saturn_maria.arrays(files.__getitem__, lambda p: ric, v15)  # read_ps1: only BIN/RIC.BIN
+    fixes = set(about.get("fixes", ()))  # for retail's: some of v1.5's fixes (#402)
+    made = saturn_maria.arrays(files.__getitem__, lambda p: ric, v15, frames=v15 or "frames" in fixes)  # read_ps1: only BIN/RIC.BIN
     for name, (at, size, digest) in about["arrays"].items():
         data = made.get(name)
         if data is None or len(data) != size or hashlib.md5(data).hexdigest() != digest:
@@ -223,7 +224,7 @@ def saturn_maria_blob(saturn_disc, coop_disc, patches, out):
         if p is not None:
             partner[p:p + size] = data
     # her two sound banks (D183): synthesized from the Saturn's, on the PS1's banks' layout
-    sounds = saturn_maria_sounds.banks(files.__getitem__, ps1_files.__getitem__, v15=v15) if "sounds" in about else None
+    sounds = saturn_maria_sounds.banks(files.__getitem__, ps1_files.__getitem__, v15=v15 or "sounds" in fixes) if "sounds" in about else None
     if sounds and [hashlib.md5(b).hexdigest() for b in sounds] != about["sounds"]:
         raise DiscError("Saturn Maria's sounds didn't come out as they should. Please send us a bug report (F9).")
     vh, vb, vh2, vb2 = sounds or (b"", b"", b"", b"")
