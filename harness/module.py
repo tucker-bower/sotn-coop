@@ -78,8 +78,10 @@ def ultimate_blobs(disc):
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "launcher"))
     import characters
-    out = TOOLS["out"].parent / "ultimate" / "out" / "maria"
-    blob, iso, ric = out / "maria.blob", REPO / "disks/sotn.pspus.iso", out / "ultimate-richter.blob"
+    out = TOOLS["out"].parent / "ultimate" / "out" / "maria"  # the patches (shipped: never a blob there)
+    made = TOOLS["out"] / "ultimate-characters"
+    made.mkdir(parents=True, exist_ok=True)
+    blob, iso, ric = made / "maria.blob", REPO / "disks/sotn.pspus.iso", made / "ultimate-richter.blob"
     if not (out / "maria.bps").exists() or not iso.exists():
         return None
     if not blob.exists() or (out / "maria.bps").stat().st_mtime > blob.stat().st_mtime:
