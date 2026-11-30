@@ -17,8 +17,9 @@ DIFFICULTY_HINT = ("Sets enemy HP, damage taken, XP and boss aggro. More players
                    "Custom: set each yourself.")
 
 
-def table(rules, start, mode, read_only):
-    """The screen's rows: (kind, key). Headings aren't selectable."""
+def table(rules, start, mode, read_only, ultimate=False):
+    """The screen's rows: (kind, key). Headings aren't selectable. ultimate: the castle is on SOTN
+    Ultimate's disc, whose own choices are castle rules too."""
     out = [("start", "")] if start else []
     if mode is not None and "mode" in mode:
         out.append(("mode", ""))
@@ -34,21 +35,26 @@ def table(rules, start, mode, read_only):
         out += [("slider" if k in sliders else "toggle", k) for k in keys if custom or k not in sliders]
         if heading == castle_rules.GROUPS[0][0]:
             out.append(("players", ""))  # (the first page's last row: the rows above keep their places)
+    if ultimate:
+        out.append(("head", castle_rules.ULTIMATE_GROUP[0]))
+        out += [("ultimate", k) for k in castle_rules.ULTIMATE_GROUP[1]]
     if rules["remap"]:
         out += [("button", b) for b in castle_rules.REMAP_BUTTONS]
     return out
 
 
-def castle_settings(m, name, rules, apply, read_only=False, start=False, mode=None):
+def castle_settings(m, name, rules, apply, read_only=False, start=False, mode=None, ultimate=False):
     """Shows and changes rules (a dict, changed in place; apply(rules) after each change). start: a
     new castle, with a Start row first. mode: {"mode": "story" or "rush"} for a new castle that can
-    be a boss rush (changed in place), or a castle's mode as text to show. Returns "start", or None
-    (back)."""
+    be a boss rush (changed in place), or a castle's mode as text to show. ultimate: SOTN Ultimate's
+    choices show too (or a function that says so, for a new castle's preset). Returns "start", or
+    None (back)."""
     t, s = m.theme, m.s
     sliders = {x[0]: x for x in castle_rules.SLIDERS}
     toggles = {x[0]: x for x in castle_rules.TOGGLES}
     choose_mode = isinstance(mode, dict)
-    rows = table(rules, start, mode if choose_mode else None, read_only)
+    ult = ultimate if callable(ultimate) else (lambda: ultimate)
+    rows = table(rules, start, mode if choose_mode else None, read_only, ult())
     sel, first, page = 0, 0, 0
 
     def on_page():
@@ -82,6 +88,8 @@ def castle_settings(m, name, rules, apply, read_only=False, start=False, mode=No
             rules[key] = not rules[key] if step == 0 else step < 0  # left: ON, right: OFF, as the switch is drawn
         elif kind == "button":
             castle_rules.set_target(rules, key, castle_rules.next_target(rules, key))
+        elif kind == "ultimate":
+            rules[key] = castle_rules.next_choice(rules, key, step)
         elif kind == "defaults" and step == 0:
             rules.clear()
             rules.update(castle_rules.clean({}))
@@ -133,7 +141,7 @@ def castle_settings(m, name, rules, apply, read_only=False, start=False, mode=No
                         apply(dict(rules))
                     elif rows[k][0] != "slider":
                         change(rows[k], 0)
-        rows = table(rules, start, mode if choose_mode else None, read_only)
+        rows = table(rules, start, mode if choose_mode else None, read_only, ult())
         shown, names = on_page()
         if sel not in shown:
             sel = shown[0]
@@ -187,6 +195,10 @@ def castle_settings(m, name, rules, apply, read_only=False, start=False, mode=No
                 t.switch(s, rules[key], LIST[0] + LIST[2] - 60, y - 1)
                 if not plain:
                     t.text_right(s, "changed", LIST[0] + LIST[2] - 68, ty, GREEN)
+            elif kind == "ultimate":
+                u = next(x for x in castle_rules.ULTIMATE if x[0] == key)
+                label, row_hint, plain = u[1], u[2], rules[key] == u[3]
+                value = castle_rules.choice_name(rules, key)
             elif kind == "button":
                 label = f"{castle_rules.button_label(key)} acts as"  # the game's button glyphs (#279)
                 value, row_hint = castle_rules.button_label(rules["remap_map"].get(key, key)), "For both players."
@@ -194,7 +206,8 @@ def castle_settings(m, name, rules, apply, read_only=False, start=False, mode=No
                 label, row_hint = "Back to the defaults", ""
             t.text(s, label, x + (6 if kind in ("start", "mode", "preset", "difficulty", "players", "defaults") else 14), ty, INK)
             if value is not None:
-                arrows = kind in ("mode", "preset", "difficulty", "players") and on and not (read_only and kind in ("difficulty", "players"))
+                arrows = kind in ("mode", "preset", "difficulty", "players", "ultimate") and on and \
+                    not (read_only and kind in ("difficulty", "players", "ultimate"))
                 room = (LIST[2] - 32 - width(label)) // 8 - (8 if arrows else 0)  # (what's left of the row after its label)
                 t.text_right(s, ("{<} " if arrows else "") + shorten(str(value), room) + (" {>}" if arrows else ""), LIST[0] + LIST[2] - 12, ty, INK if plain else GREEN)
             if on:

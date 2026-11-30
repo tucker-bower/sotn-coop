@@ -25,6 +25,8 @@ EQUIPMENT = SYMBOLS["g_Status"] + 0x29C  # u32 equipment[7]; [0] is the right ha
 DEATH_ROOM = (20, 39)  # NO3 room index 11: E_CUTSCENE (layout 10) runs the Death scene
 
 WARPS = {"nz0": 0x0C, "no0": 0x00, "no1": 0x01}  # Alchemy Lab, Marble Gallery, Outer Wall
+# SOTN Ultimate's own areas (its game_mod.h MOD_STAGE_*), on its disc: the Underground Garden, the Cursed Prison
+ULTIMATE_WARPS = {"gdn": 0x11, "prs": 0x10}
 
 
 def wait_until(e, cond, limit, what, p1=0):
@@ -45,7 +47,18 @@ def new_game(e):
     e.step(2, "cross"); e.step(20)    # type "A"
     e.step(2, "start")                # decide
     # Some mods (Alternate Scarlet Symphony) skip the opening video and the prologue
-    wait_until(e, lambda: e.read("g_GameState") in (GAME_VIDEO, GAME_PROLOGUE_END), 600, "opening video")
+    started = lambda: e.read("g_GameState") in (GAME_VIDEO, GAME_PROLOGUE_END)  # noqa: E731
+    for _ in range(600):
+        if started():
+            break
+        e.step(1)
+    else:  # SOTN Ultimate's Player Select after name entry (design/ultimate-coop.md): its defaults, Alucard
+        for _ in range(16):
+            if started():
+                break
+            e.step(2, "cross")
+            e.step(90)
+    wait_until(e, started, 600, "opening video")
     if e.read("g_GameState") == GAME_VIDEO:
         wait_until(e, lambda: e.read("g_GameState") == GAME_PLAY, 9000, "prologue gameplay")
         e.step(600)
@@ -83,12 +96,13 @@ def play_to_death(e):
     else:
         raise RuntimeError(f"bot never reached Death's room: {e.snapshot()}")
     e.step(300, "right")
-    wait_until(e, lambda: e.read(EQUIPMENT) == 0, 3000, "Death taking the gear")
+    wait_until(e, lambda: e.read(EQUIPMENT + e.status_shift()) == 0, 3000, "Death taking the gear")
     e.step(1800)  # cutscene ends, control returns
 
 
 def heal(e):
-    e.write("g_Status", e.read("g_Status", "<i", 0x240), "<i", 0x23C)  # hp = hpMax
+    k = e.status_shift()  # (SOTN Ultimate's g_Status: from saveName on, later)
+    e.write("g_Status", e.read("g_Status", "<i", 0x240 + k), "<i", 0x23C + k)  # hp = hpMax
 
 
 def warp(e, stage):
@@ -96,14 +110,14 @@ def warp(e, stage):
     The Game_NowLoading path runs InitStatsAndGear at Play_WaitStagePrg, which outside NO3 applies a
     debug loadout, so the real status is put back right after it, before weapons and the familiar
     are chosen and loaded from it."""
-    status = e.read_bytes("g_Status", STATUS_SIZE)
+    status = e.read_bytes("g_Status", e.status_size())
     e.write("g_LoadOvlIdx", stage)
     e.write("g_StageId", stage)
     e.write("g_GameState", GAME_NOW_LOADING)
     e.write("g_GameStep", 2)
     wait_until(e, lambda: e.read("g_GameStep") > PLAY_WAIT_STAGE_PRG, 3000, f"stage {stage:#x} program")
     a = e.addr("g_Status") & e._ram_mask
-    e.ram[a:a + STATUS_SIZE] = status
+    e.ram[a:a + len(status)] = status
     wait_until(e, lambda: e.read("g_GameState") == GAME_PLAY, 3000, f"stage {stage:#x} to load")
     e.step(300)  # stage title card
 
@@ -137,7 +151,7 @@ def build(disc):
             index["entrance_fallback"] = True
         checkpoint(e, "entrance")
         entrance = e.save_state()
-        for name, stage in WARPS.items():
+        for name, stage in {**WARPS, **(ULTIMATE_WARPS if e.status_shift() else {})}.items():
             e.load_state(entrance)
             warp(e, stage)
             checkpoint(e, name)

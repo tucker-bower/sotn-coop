@@ -8,7 +8,14 @@
 VERSION ?= us
 ROOT    ?= $(shell if [ -f ../../.env/src/sotn-decomp/sotn.sh ]; then echo ../../.env/src/sotn-decomp; else echo ../../../..; fi)
 ULT     ?= $(shell cd ../.. && python3 -c 'import sys; sys.path.insert(0, "harness"); from coop_env import ENV, path; print(path(ENV["paths"].get("sotn_ultimate", ".env/src/sotn-ultimate")))' 2>/dev/null)
+# ULTIMATE=1: built in SOTN Ultimate's own tree (ROOT; scripts/build_ultimate.py), from its src/ric,
+# its maria_saturn headers and its art, which already hold its Saturn Maria
+ULTIMATE ?=
+ifeq ($(ULTIMATE),1)
+GEN     ?= $(ROOT)/build/us/mod/mar
+else
 GEN     ?= $(ULT)/build/us/mod/mar
+endif
 BUILD   := $(ROOT)/build/coop/maria-saturn
 TREE    := $(BUILD)/tree
 SRC     := $(TREE)/src/ric
@@ -28,12 +35,20 @@ all: $(BUILD)/SATMAR.BIN $(BUILD)/SATMARP.BIN
 
 # upstream's src/ric, then Ultimate's changes; its includes of "../../mods/sotn-ultimate/src/
 # maria_saturn/..." find ours
+ifeq ($(ULTIMATE),1)
+$(TREE)/.patched: $(wildcard $(ROOT)/src/ric/*) $(wildcard $(ROOT)/mods/sotn-ultimate/src/maria_saturn/*.h)
+	@rm -rf $(TREE) && mkdir -p $(TREE)/src $(TREE)/mods/sotn-ultimate/src
+	cp -r $(ROOT)/src/ric $(TREE)/src/
+	ln -sfn $(abspath $(ROOT))/mods/sotn-ultimate/src/maria_saturn $(TREE)/mods/sotn-ultimate/src/maria_saturn
+	touch $@
+else
 $(TREE)/.patched: ultimate-ric.patch $(wildcard maria_saturn/*.h)
 	@mkdir -p $(TREE)/mods/sotn-ultimate/src
 	git -C $(ROOT) archive HEAD src/ric | tar -x -C $(TREE)
 	patch -s -p1 -d $(TREE) < ultimate-ric.patch  # not git apply: the tree is inside the decomp's repo
 	ln -sfn $(CURDIR)/maria_saturn $(TREE)/mods/sotn-ultimate/src/maria_saturn
 	touch $@
+endif
 
 $(BUILD)/%.o: $(TREE)/.patched
 	@mkdir -p $(BUILD)
@@ -59,13 +74,16 @@ $(PBUILD)/coop_sat_partner.o: coop_sat_partner.c
 	@mkdir -p $(PBUILD)
 	$(CROSS)gcc $(CFLAGS) $(PFLAGS) -c $< -o $@
 
-$(BUILD)/symbols.txt: $(ROOT)/config/symbols.$(VERSION).txt
+$(BUILD)/symbols.txt: $(ROOT)/config/symbols.$(VERSION).txt Makefile
 	@mkdir -p $(BUILD)
 	sed 's;//.*;;' $< > $@
 	echo 'g_ClutIds = 0x8003C104;' >> $@
 	echo 'g_CdVolume = 0x8013B668;' >> $@
 	echo 'g_XaMusicVolume = 0x80139820;' >> $@
 	echo 'D_8006BB00 = 0x8006BB00;' >> $@
+ifeq ($(ULTIMATE),1)
+	cat $(GEN)/mar_alias.txt >> $@  # her byte-identical animations, written once (its gen_mar_assets.py)
+endif
 
 $(BUILD)/satmar.elf: $(OBJS) $(BUILD)/symbols.txt sat_maria.ld
 	$(CROSS)ld -nostdlib -Map=$(BUILD)/satmar.map --build-id=none -T sat_maria.ld \

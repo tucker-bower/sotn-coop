@@ -212,7 +212,8 @@ def saturn_maria_blob(saturn_disc, coop_disc, patches, out):
         partner = bytearray(bps.apply(ric, (patches / "sat-maria-partner.bps").read_bytes()))
     except bps.PatchError as e:
         raise DiscError(f"Your co-op disc's Richter isn't the one Saturn Maria was made for ({e}).") from e
-    made = saturn_maria.arrays(files.__getitem__, lambda p: ric)  # read_ps1: only BIN/RIC.BIN
+    v15 = about.get("v15", False)  # for SOTN Ultimate's game: as its v1.5 makes her
+    made = saturn_maria.arrays(files.__getitem__, lambda p: ric, v15)  # read_ps1: only BIN/RIC.BIN
     for name, (at, size, digest) in about["arrays"].items():
         data = made.get(name)
         if data is None or len(data) != size or hashlib.md5(data).hexdigest() != digest:
@@ -222,7 +223,7 @@ def saturn_maria_blob(saturn_disc, coop_disc, patches, out):
         if p is not None:
             partner[p:p + size] = data
     # her two sound banks (D183): synthesized from the Saturn's, on the PS1's banks' layout
-    sounds = saturn_maria_sounds.banks(files.__getitem__, ps1_files.__getitem__) if "sounds" in about else None
+    sounds = saturn_maria_sounds.banks(files.__getitem__, ps1_files.__getitem__, v15=v15) if "sounds" in about else None
     if sounds and [hashlib.md5(b).hexdigest() for b in sounds] != about["sounds"]:
         raise DiscError("Saturn Maria's sounds didn't come out as they should. Please send us a bug report (F9).")
     vh, vb, vh2, vb2 = sounds or (b"", b"", b"", b"")
@@ -257,6 +258,30 @@ def ultimate_richter_blob(saturn_disc, coop_disc, patches, out):
         raise DiscError(f"The Saturn coat didn't come out as it should ({e}). Please send us a bug report (F9).") from e
     if hashlib.md5(ric2).hexdigest() != about["md5"]:
         raise DiscError("The Saturn coat didn't come out as it should. Please send us a bug report (F9).")
+    blob = struct.pack("<8I", CHAR_BLOB_MAGIC, CHAR_ULT_RICHTER, len(ric2), 0, 0, 0, 0, 0) + ric2
+    blob += bytes(-len(blob) % 4)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(blob)
+    return out
+
+
+def ultimate_disc_richter_blob(coop_disc, out):
+    """SOTN Ultimate's Richter on its own disc (D238): its RIC2.BIN, the Saturn's coat on its own
+    Richter, built for its game; the module copies it over the retail load as it does
+    ultimate_richter_blob's. The disc was checked when it was made. Returns out. Raises DiscError."""
+    ps1 = RawDisc(track1(coop_disc))
+    try:
+        ric, ric2 = ps1.read("BIN/RIC.BIN"), ps1.read("BIN/RIC2.BIN")
+    finally:
+        ps1.close()
+    if not ric2:
+        raise DiscError("This SOTN Ultimate disc has no Richter in the Saturn's coat (BIN/RIC2.BIN). Make it again in Mods.")
+    # up to its last change from RIC.BIN, as ultimate_richter_blob's: the module lays it over his load,
+    # and the rest is the same (all four characters' blobs share CHAR_BLOB_ADDR's room, BLOBS_MAX)
+    if ric and len(ric) == len(ric2):
+        last = max((i for i in range(len(ric2)) if ric[i] != ric2[i]), default=0)
+        ric2 = ric2[:(last + 4) & ~3]
     blob = struct.pack("<8I", CHAR_BLOB_MAGIC, CHAR_ULT_RICHTER, len(ric2), 0, 0, 0, 0, 0) + ric2
     blob += bytes(-len(blob) % 4)
     out = Path(out)

@@ -22,7 +22,13 @@ def check(ok, what):
 
 def main():
     import rules
-    check(rules.encode({}) == (0, 0, 0, 0, 0), "the defaults give the game all zeros: it plays as it always has")
+    check(rules.encode({})[:5] == (0, 0, 0, 0, 0), "the defaults give the game all zeros: it plays as it always has")
+    check(rules.encode({})[5] == 0x6D00, "and SOTN Ultimate's game gets Ultimate's own defaults, decided by the castle "
+          "(its choice byte's bits 0x6D: dub, balance, boss looks; retail's game ignores the word)")
+    ult = rules.encode(dict(rules.clean({}), ult_dub="jp", ult_balance="ps1", ult_boss_richter="saturn", ult_boss_maria="psp"))[5]
+    check(ult == 0x6D00 | 0x20 | 0x40 | 0x01 | 0x04, f"each Ultimate choice sets its own bits ({ult:#06x})")
+    check(rules.encode(dict(rules.clean({}), ult_dub="ps1"))[5] & 0xFF == 0x08, "the PS1 dub is its bit alone (Japanese is the other)")
+    check(rules.clean({"ult_dub": "klingon"})["ult_dub"] == "psp", "an unknown Ultimate choice takes its default")
     check(rules.DEFAULTS["enemy_hp_player_pct"] == 100 and rules.DEFAULTS["aggro"] == 50 and rules.DEFAULTS["difficulty"] == "Medium",
           "enemy HP 1x for one player (the game multiplies it by its players), 50% aggro, Medium")
     check(rules.PLAYERS_HP == (100, 200, 275, 350), "1, 2, 2.75 and 3.5x for 1 to 4 players (design/M17-more-players.md)")
@@ -45,7 +51,7 @@ def main():
     check(not old["growth"] and not old["alucard_stats"], "a castle from before Alucard's stats had its own rule: growth off was both")
     check(rules.clean({"growth": False, "alucard_stats": True})["alucard_stats"], "levels off, Alucard's stats on: each is its own")
     custom = {"difficulty": "Custom", "exp_pct": 200, "dealt_pct": 50, "taken_pct": 75, "enemy_hp_player_pct": 125}
-    check(rules.encode(custom) == (0, 200, 0, 75, 125), "each slider reaches the game, and a castle's old damage-dealt setting no longer does")
+    check(rules.encode(custom)[:5] == (0, 200, 0, 75, 125), "each slider reaches the game, and a castle's old damage-dealt setting no longer does")
     check("dealt_pct" not in rules.DEFAULTS and "dealt_pct" not in rules.clean({"dealt_pct": 50}), "there is no damage-dealt rule")
     check(rules.difficulty(rules.clean({})) == "Medium", "a new castle, and every castle on the old defaults, is on Medium")
     want = {"Easy": (50, 50, 150), "Medium": (100, 100, 100), "Hard": (150, 150, 50), "Nightmare": (200, 200, 50)}
@@ -81,7 +87,7 @@ def main():
     rules.set_difficulty(r, "Custom")
     check(rules.next_difficulty(r, 1) == "Custom" and rules.next_difficulty(rules.clean({"difficulty": "Easy"}), -1) == "Easy",
           "and they stop at the ends")
-    grouped = [k for _, keys in rules.GROUPS for k in keys]
+    grouped = [k for _, keys in rules.GROUPS + (rules.ULTIMATE_GROUP,) for k in keys]  # (Ultimate's: on its castles)
     check(sorted(grouped) == sorted(k for k in rules.DEFAULTS if k not in ("remap_map", "difficulty", "max_players")) and len(grouped) == len(set(grouped)),
           "every rule is in one group of the settings screen")
     check(rules.clean({})["max_players"] == 2 and rules.clean({"max_players": 4})["max_players"] == 4 and

@@ -29,7 +29,7 @@ The downloads aren't code-signed, so your browser, Windows or Android may warn y
 
 **Up to four players:** online, each on their own PC or phone. A castle is for two unless its host sets Castle settings › Max players to 3 or 4. Then anyone with the room code can drop in, and each player keeps their own save slot in the castle.
 
-**Mods:** in Mods on the main menu, make a mod preset: a randomized castle in one click (pick a [randomizer](https://sotn.io) preset; the seed is random, or type one), any of SOTN Editor's hacks we've tested with co-op, or [Alternate Scarlet Symphony -Final-](https://github.com/pddmergilla/sotn-editor). Name your modded disc image, and a new castle can use it. Both players need the same preset.
+**Mods:** in Mods on the main menu, make a mod preset: a randomized castle in one click (pick a [randomizer](https://sotn.io) preset; the seed is random, or type one), any of SOTN Editor's hacks we've tested with co-op, [Alternate Scarlet Symphony -Final-](https://github.com/pddmergilla/sotn-editor), or [SOTN Ultimate](https://github.com/renanbianchi/sotn-ultimate) itself: the launcher runs Ultimate's own builder on your PS1, Saturn and PSP discs (it fetches Node, or on Android nodejs-mobile, the first time), and its balance, dub and boss looks become castle settings. Name your modded disc image, and a new castle can use it. Both players need the same preset.
 
 **Play your way**
 - **Online co-op:** share a room code and play, with no account or server setup. PCs and Android devices can play each other.
@@ -102,7 +102,7 @@ SOTN Co-op stands on other people's work. Thank you to all of them.
 - **[The SOTN randomizer](https://github.com/sotnrando/sotnrando)** ([sotn.io](https://sotn.io)), by the sotnrando team: 3snowp7im, eldri7ch2, crazy4blades, LuciaRolon, MottZilla and its other contributors. Co-op layers onto the disc you randomize there; we've tested 68 of its 72 presets.
 - **[SOTN Editor](https://github.com/pddmergilla/sotn-editor)** by pddmergilla, a romhack editor for the PS1 game. The 28 Extra Hacks we've tested with co-op ship in the launcher as the bytes each writes, made from the editor's own code (GPL-3.0); you can also make your own hacks with it and add them as a patch.
 - **[Alternate Scarlet Symphony -Final-](https://github.com/pddmergilla/sotn-editor/releases)** by pddmergilla: a hard-hitting remix of the whole game. The launcher downloads it from its author's release, the version we tested, so the download counts for them.
-- **[SOTN Ultimate](https://github.com/renanbianchi/sotn-ultimate)** by renanbianchi: the Saturn and PSP content it ports is where our Ultimate Maria, Saturn Maria and Ultimate Richter come from (above).
+- **[SOTN Ultimate](https://github.com/renanbianchi/sotn-ultimate)** by renanbianchi: the Saturn and PSP content it ports is where our Ultimate Maria, Saturn Maria and Ultimate Richter come from (above). Co-op also builds into Ultimate itself: the Mods menu makes it with Ultimate's own builder, the version we tested.
 
 **Inspiration: what shaped the design**
 - **[sotn-online-coop](https://github.com/jweyden/sotn-online-coop)** by jweyden: an online co-op mod with the same goal, built on a recompilation of the game. Reading it gave us the partner as a real second player in your game (our M13), PvP decided by the victim's game (M15), fairy revives and per-character respawn effects, more players (M17), and the Saturn characters (M16, on their AGPL ports). It also confirmed our shared-room design: the first player in runs the room.

@@ -10,6 +10,8 @@ A mod in a recipe is one of:
     {"kind": "hacks", "ids": [...]}                       (patcher/mods/hacks.json)
     {"kind": "ass"}                                       (Alternate Scarlet Symphony -Final-, downloaded once)
     {"kind": "ppf", "file": "<in this folder>.ppf", "name": "<the file's name>", "crc": crc32}
+    {"kind": "ultimate", "version": "1.5"}                (SOTN Ultimate, made with its own builder: ultimate.py;
+                                                           alone, since it rebuilds the game the others patch)
 Everything is in the data folder's game-discs/: the mods' files, and the images of the
 KEEP_IMAGES discs used last (each is 540 MB: the others are made again when they're used).
 """
@@ -95,6 +97,8 @@ def describe(disc):
             bits.append(ASS["name"])
         elif m["kind"] == "ppf":
             bits.append(f"patch {m.get('crc', 0):08X}")
+        elif m["kind"] == "ultimate":
+            bits.append(f"SOTN Ultimate v{m.get('version')}")
     hacks = sorted(labels.get(h, h) for m in disc.get("mods", []) if m["kind"] == "hacks" for h in m["ids"])
     if hacks:
         bits.append(("+ " if bits else "") + ", ".join(hacks))
@@ -119,6 +123,8 @@ def name(disc):
             bits.append("ASS -Final-")
         elif m["kind"] == "ppf":
             bits.append(Path(m.get("name") or "patch").stem)
+        elif m["kind"] == "ultimate":
+            bits.append(f"SOTN Ultimate {m.get('version')}")
     hacks = sorted(labels.get(h, h) for m in disc.get("mods", []) if m["kind"] == "hacks" for h in m["ids"])
     if hacks:
         bits.append(hacks[0] + (f" and {len(hacks) - 1} more" if len(hacks) > 1 else ""))
@@ -166,9 +172,24 @@ def _drop_image(disc):
     disc["built"] = None
 
 
+def is_ultimate(disc):
+    return any(m["kind"] == "ultimate" for m in (disc or {}).get("mods", []))
+
+
+def ultimate_mod():
+    import ultimate
+    return {"kind": "ultimate", "version": ultimate.PIN["version"]}
+
+
 def ready(disc, coop_patch):
-    """Its image is built, for this version's co-op disc."""
+    """Its image is built, for this version's co-op disc (an Ultimate one: for this version's
+    Ultimate patch, of the Ultimate release this version supports)."""
     b = disc.get("built") or {}
+    if is_ultimate(disc):
+        import ultimate
+        coop_patch = ultimate.patch_crc()
+        if any(m["kind"] == "ultimate" and m.get("version") != ultimate.PIN["version"] for m in disc["mods"]):
+            return False
     return bool(b.get("cue") and Path(b["cue"]).exists() and b.get("patch") == coop_patch)
 
 
@@ -257,7 +278,10 @@ def download_ass(progress=None, opener=None):
     url = __import__("os").environ.get("COOP_ASS_URL") or ASS["url"]  # tests: a local server
     req = urllib.request.Request(url, headers={"User-Agent": "sotn-coop"})
     try:
-        with (opener or urllib.request.urlopen)(req, timeout=20) as r:
+        if not opener:  # the system's roots and certifi's: Android's Python has no CA store of its own (issue 351)
+            from link.tls import context
+            opener = lambda q, timeout: urllib.request.urlopen(q, timeout=timeout, context=context())  # noqa: E731
+        with opener(req, timeout=20) as r:
             data = bytearray()
             while True:
                 chunk = r.read(1 << 16)
@@ -322,6 +346,8 @@ def build(settings, disc, retail, coop_cue, coop_patch, progress=None):
     disc["used"] = time.time()
     if ready(disc, coop_patch):
         return Path(disc["built"]["cue"])
+    if is_ultimate(disc):
+        return build_ultimate(settings, disc, retail, progress)
     mods = recipe(disc)
     for m in mods:
         if "disc" in m:  # an old randomizer setting, from the player's own randomized disc: kept as a diff now
@@ -334,6 +360,32 @@ def build(settings, disc, retail, coop_cue, coop_patch, progress=None):
         _drop_image(old)
     cue, crc, _ = modded.make(retail, coop_cue, mods, folder() / disc["id"], "Symphony of the Night (Co-op, modded)", progress)
     disc["built"] = {"cue": str(cue), "crc": crc, "patch": coop_patch}
+    return cue
+
+
+def build_ultimate(settings, disc, retail, progress=None):
+    """SOTN Ultimate's co-op disc, made from the player's three discs (ultimate.py). The recipe's
+    version follows the launcher's: each launcher supports one Ultimate release."""
+    import ultimate
+    for m in disc["mods"]:
+        if m["kind"] == "ultimate":
+            m["version"] = ultimate.PIN["version"]
+    others = sorted((d for d in discs(settings) if d["id"] != disc["id"] and (d.get("built") or {}).get("cue")),
+                    key=lambda d: d.get("used", 0), reverse=True)
+    for old in others[KEEP_IMAGES - 1:]:
+        _drop_image(old)
+    out = folder() / disc["id"]
+    if out.exists():
+        for f in out.iterdir():
+            f.unlink(missing_ok=True)
+    step = {"name": None}
+
+    def told(done, of, what):  # progress(done, of) for the wait screen; the step's name as it changes
+        step["name"] = what
+        if progress:
+            progress(done, of or 1)
+    cue = ultimate.make(retail, settings.get("saturn_disc"), settings.get("dxc_iso"), out, ultimate.patch_path(), told)
+    disc["built"] = {"cue": str(cue), "crc": ultimate.patch_crc(), "patch": ultimate.patch_crc()}
     return cue
 
 

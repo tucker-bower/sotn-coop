@@ -21,16 +21,19 @@ extern RoomLoadDef* D_801375BC;   // DRA: the current room's RoomLoadDef (first 
 void HideMap(void);
 s32 ApplySaveData(SaveData* save);
 void StoreSaveData(SaveData* save, s32 block, s32 cardIcon);
+static void UltimateSaveLayout(SaveData* save);
 void SetGameState(GameState gameState);
 void PlaySfx(s32 sfxId);
 void SetFadeMode(FadeModes fadeMode);
 void UpdateFade(bool skipFollowup);
 s32 func_801025F4(void); // the fade's progress: nonzero once a fade to black is complete
 
-// The save room's memory card state machine (src/dra/62DEC.c, static: called by address; the
-// size-neutral hooks keep DRA's addresses identical to retail's). State 6 = saved, 7-11 = errors.
-#define SaveCardReset ((void (*)(void))0x80103EAC)
-#define SaveCardStep ((void (*)(void))0x80103ED4)
+// The save room's memory card state machine (src/dra/62DEC.c). Static there, so the Makefile takes
+// their addresses from dra.elf: SOTN Ultimate's DRA has them elsewhere. State 6 = saved, 7-11 = errors.
+void func_80103EAC(void);
+void func_80103ED4(void);
+#define SaveCardReset func_80103EAC
+#define SaveCardStep func_80103ED4
 #define SAVE_CARD_OK 6
 extern s32 D_80137E4C;  // its state
 extern s32 D_80137E54;  // its mode (0: save to D_8006C378)
@@ -906,6 +909,7 @@ static void SaveToLinkOnly(const CoopCommand* c) {
     SaveData* save = (SaveData*)g_CoopLink.saveOut;
 
     StoreSaveData(save, 0, 0);
+    UltimateSaveLayout(save);
     save->info.stage = c->stage; // resume where the partner saved
     save->info.roomX = c->x;
     save->info.roomY = c->y;
@@ -980,10 +984,43 @@ static void CommandUpdate(void) {
     g_CoopLink.cmdDone = c->seq;
 }
 
+// SOTN Ultimate (CoopLink.build): its StoreSaveData writes a "SAT4" save, retail's layout plus what
+// that can't hold (its new items, the Sprite and Nose Devil cards, a save room in its own areas) in
+// a record at the status's end, and only its title screen's load (SEL) converts that back. Co-op
+// loads joint saves in play, through DRA's ApplySaveData, which copies the status as it is: the
+// inventory from the hand items on came back shifted. So a joint save keeps Ultimate's own layout,
+// marked "SAT3" (its expanded layout, which both its loads take as it is: its src/save_mgr.h), with
+// the save room the record held. Built on retail too, unused there: one layout (one coop.map).
+#define ULT_STATUS_SIZE 0x334
+#define ULT_EXTRA (ULT_STATUS_SIZE - 4 - 20) // its ModSaveExtra: 7 hand, 3 body, 7 equip, stage, x, y
+#define ULT_EXTRA_STAGE (ULT_EXTRA + 17)
+#define ULT_EXTRA_CARDS 0x80 // (its MOD_EXTRA_CARDS: the cards' bits are above the room's)
+#define ULT_MAGIC_AT (ULT_STATUS_SIZE - 4) // modPadding, in its layout
+static void UltimateSaveLayout(SaveData* save) {
+    u8* st = (u8*)&save->status;
+    u8 stage = st[ULT_EXTRA_STAGE] & ~ULT_EXTRA_CARDS, x = st[ULT_EXTRA_STAGE + 1] & 0x3F,
+       y = st[ULT_EXTRA_STAGE + 2] & 0x3F;
+
+    if (g_CoopLink.build != BUILD_ULTIMATE || st[ULT_MAGIC_AT + 3] != '4') {
+        return;
+    }
+    __builtin_memcpy(st, &g_Status, ULT_STATUS_SIZE);
+    st[ULT_MAGIC_AT] = 'S';
+    st[ULT_MAGIC_AT + 1] = 'A';
+    st[ULT_MAGIC_AT + 2] = 'T';
+    st[ULT_MAGIC_AT + 3] = '3';
+    if (stage) { // one of its own areas: the save room itself, not the Entrance's it stood in for
+        save->info.stage = stage;
+        save->info.roomX = x;
+        save->info.roomY = y;
+    }
+}
+
 // --- the 5th DRA hook: saving at a save room (StoreSaveData in src/dra/62DEC.c)
 
 void CoopSaveRoomStore(SaveData* save, s32 block, s32 cardIcon) {
     StoreSaveData(save, block, cardIcon);
+    UltimateSaveLayout(save);
     if (s_CardSaving) { // the partner's save: resume in the partner's save room
         save->info.stage = s_CardCmd.stage;
         save->info.roomX = s_CardCmd.x;

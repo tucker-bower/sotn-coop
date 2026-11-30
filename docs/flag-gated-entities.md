@@ -243,6 +243,16 @@ and anything not listed pick up partner flags on the next room entry.
 
 - `0x16` EntityWarpRoom: `0xD0`
 
+## SOTN Ultimate's own: 7 more, 5 retail's only
+
+- `STAGE_CEN` `0x19` EntityPlatform
+- `STAGE_CEN` `0x1A` EntityMaria
+- `STAGE_CEN` `0x1B` EntityRoomDarkness
+- `STAGE_NO1` `0x51` func_us_801D4558
+- `STAGE_NO4` `0x1F` EntityBgColumnsParallax
+- `0x10` `0x23` EntityModPrsSwitch
+- `0x10` `0x24` EntityModPrsBlock
+
 ## Left to room entry (scripted)
 
 - ARE EntityStageNamePopup

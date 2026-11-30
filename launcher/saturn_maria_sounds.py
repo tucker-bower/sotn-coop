@@ -704,6 +704,9 @@ STEPS = ([dict(FULL, roar=r) for r in (3500, 3200, 3000, 2756, 2500)]
             for f, r, n in ((9000, 4000, 11025), (8000, 3300, 11025), (7000, 3300, 11025), (6000, 3300, 11025),
                             (6000, 2756, 10000), (6000, 2756, 9000), (5500, 2756, 8000))])
 VOICE_PEAK = 29200
+# SOTN Ultimate v1.5 (Builder(v15=True), for its game): her attacks' sounds 6 dB up, to the Saturn's
+# balance with her voice, and each tone's pair voice ending with it (below)
+V15_SFX_GAIN = 2.0
 ADSR = (0x80FF, 0x5FC0)
 SFX_TABLE = 0x1F554  # DRA.BIN: g_SfxData (0x800BF554), 7 bytes a sound from id 0x600
 
@@ -798,8 +801,9 @@ def set_loop(v, start):
 
 
 class Builder:
-    def __init__(self, read_saturn, read_ps1, progress=None):
+    def __init__(self, read_saturn, read_ps1, progress=None, v15=False):
         self.ps1 = read_ps1
+        self.v15 = v15
         self.cfg = sfx_config(read_ps1("DRA.BIN"))
         self.src = Sources(SfxContext(read_saturn), read_saturn("0.BIN"), read_saturn("SD/SDE7.PCM"))
         self.vags = {}  # (samples, rate) -> encoded: the same sound at the same cap, once
@@ -821,6 +825,8 @@ class Builder:
         silent[17], silent[33] = 1, 7
         silent[34:] = b"\x77" * 14
         v.vags = [bytes(silent)]
+
+        loops = set()  # the looping samples' vag numbers
 
         def take(prog, tone):
             if v.tones[prog][tone]["vag"] != 1:
@@ -850,6 +856,8 @@ class Builder:
             pcm, rate = self.src.get(kind, source, caps[cls])
             peak = max([1] + [abs(x) for x in pcm])
             gain = min(127.0 / e["volume"], 32000.0 / peak)
+            if self.v15 and cls == "sfx":
+                gain = min(V15_SFX_GAIN * 127.0 / e["volume"], 32000.0 / peak)
             if cls in ("voice", "spell"):
                 gain = min(VOICE_PEAK / peak * 127.0 / e["volume"], 32000.0 / peak)
             out = [round(x * gain) for x in pcm] if gain > 1.0 else list(pcm)
@@ -857,11 +865,23 @@ class Builder:
             if kind == "loop":
                 body = set_loop(body, LOOP_START)
             v.vags.append(body)
+            if kind == "loop":
+                loops.add(len(v.vags))
             c, f = centre(e["note"], rate)
             if not 0 <= c <= 127:
                 raise ValueError(name + ": centre note out of range")
             v.tones[e["prog"]][e["tone"]] = dict(template, prog=e["prog"], vag=len(v.vags), vol=127, pan=64,
                                                  center=c, shift=f, min=0, max=127, adsr1=ADSR[0], adsr2=ADSR[1])
+        if self.v15:
+            # The game plays a sound on its tone and the next one, and frees the channel group only once
+            # both stop. The blank pair voice never stopped, so her grunts held the groups and the
+            # stage's sounds went silent until the next stage: the pair is the sound at volume 0, as
+            # retail's banks pair them. Not the loop's (Seiryuu's channels are released by her dragon).
+            for tl in v.tones.values():
+                real = [t["vag"] > 1 and t["vag"] not in loops for t in tl]
+                for k in range(15):
+                    if real[k] and tl[k + 1]["vag"] == 1:
+                        tl[k + 1] = dict(tl[k], vol=0)
         return v
 
 
@@ -878,9 +898,10 @@ def finish(v, bank):
     return vh, vb
 
 
-def banks(read_saturn, read_ps1, progress=None):
-    """(vh1, vb1, vh2, vb2): her two banks, each at the first rate caps it fits at."""
-    b = Builder(read_saturn, read_ps1, progress)
+def banks(read_saturn, read_ps1, progress=None, v15=False):
+    """(vh1, vb1, vh2, vb2): her two banks, each at the first rate caps it fits at (v15: SOTN
+    Ultimate v1.5's, for its game)."""
+    b = Builder(read_saturn, read_ps1, progress, v15)
     out = []
     for bank in (1, 2):
         classes = sorted({s[5] for s in SOUNDS if s[1] == bank} - {"voice"})

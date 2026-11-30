@@ -51,7 +51,7 @@ __asm__(".section .coop-table, \"ax\"\n"
         ".globl g_CoopPartnerVram\ng_CoopPartnerVram: .word 0x200\n" // M17: the partner body's VRAM bank, for its build (partner.c)
         ".set pop\n.previous");
 
-CoopLink g_CoopLink = {COOP_MAGIC, COOP_LINK_VERSION};
+CoopLink g_CoopLink = {COOP_MAGIC, COOP_LINK_VERSION, .build = COOP_BUILD};
 
 // The mailbox's layout is a contract with the host, which reads and writes it by offset
 // (link/mailbox.py), and with every savestate and F9 report. A field added or resized in link.h
@@ -104,10 +104,15 @@ AT(expPct, 0x225BC);
 AT(dealtPct, 0x225BE);
 AT(takenPct, 0x225C0);
 AT(enemyHpPct, 0x225C2);
-AT(rulesPad2, 0x225C4);
-AT(rulesPad, 0x225C6);
+AT(ultimate, 0x225C4);
+AT(build, 0x225C6);
 AT(more, 0x225C8);
 #undef AT
+// The partner's status ranges are where this game's g_Status keeps them (retail, or Ultimate's)
+_Static_assert(__builtin_offsetof(PlayerStatus, spellsLearnt) == STATUS_A - 0x80097964 &&
+                   __builtin_offsetof(PlayerStatus, subWeapon) == STATUS_B - 0x80097964 &&
+                   __builtin_offsetof(PlayerStatus, D_80097BF8) == STATUS_B - 4 - 0x80097964,
+               "link.h's STATUS_A and STATUS_B aren't this game's g_Status (COOP_ULTIMATE?)");
 _Static_assert(sizeof(CoopLink) == 0x23788 && sizeof(CoopPartnerIn) == 0x8E0, "CoopLink changed size");
 _Static_assert(sizeof(CoopPresence) == 0x2C && sizeof(CoopEvent) == 8 && sizeof(CoopRing) == 0x808 &&
                    sizeof(CoopCommand) == 0x10 && sizeof(CoopSprite) == 0x14 && sizeof(CoopHit) == 0xC,
@@ -241,10 +246,39 @@ static u32 PadDrivingPlayer(void) {
 // game isn't in play.
 u16 g_CoopStage;
 
+// SOTN Ultimate's Player Select, after name entry (its 2C048_mod_player_select.h: SEL's engine step
+// 0x13): co-op's world is Alucard's whoever plays (design/M8; the lobby picks the character), and
+// Ultimate's choices are the castle's (above), so the screen is passed through as Alucard: the
+// cursor can't leave him, the first entry, and Cross answers each row, the last starting the game.
+// This runs before the game's update, after the pads are read. g_CoopLink.build is read, not the
+// constant, so retail's module is laid out the same (the launcher ships one coop.map).
+#define ULT_PLAYER_SELECT_STEP 0x13
+#define ULT_PLAYER_SELECT_EVERY 8 // frames between Cross presses: each row's answer lands
+static void UltimatePlayerSelect(void) {
+    if (g_CoopLink.build != BUILD_ULTIMATE || g_GameState != Game_MainMenu ||
+        g_GameEngineStep != ULT_PLAYER_SELECT_STEP) {
+        return;
+    }
+    g_pads[0].tapped &= ~(PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN | PAD_TRIANGLE | PAD_START);
+    if (g_Timer % ULT_PLAYER_SELECT_EVERY == 0) {
+        g_pads[0].tapped |= PAD_CROSS;
+    }
+}
+
 static bool __attribute__((used)) UpdateHook(void) {
     s32 i;
 
     g_CoopLink.heartbeat++;
+    // SOTN Ultimate's choices the castle decides (link.h CoopLink.ultimate): its game reads them from
+    // g_Status.saveName[11] (its game_mod.h MOD_STATUS_FLAGS), which each player sets on its Player
+    // Select and the save keeps. Every frame, so a save or a new game can't bring back another
+    // choice. Built on retail too, where the host leaves it 0, so both builds lay out the same
+    // (the launcher ships one coop.map).
+    if (g_CoopLink.ultimate >> 8) {
+        u8 decides = g_CoopLink.ultimate >> 8;
+        g_Status.saveName[11] = (g_Status.saveName[11] & ~decides) | (g_CoopLink.ultimate & decides);
+    }
+    UltimatePlayerSelect();
     WidescreenFrame();
     if (g_GameState != Game_Play || g_GameEngineStep == Engine_Init) {
         g_CoopStage = g_StageId;

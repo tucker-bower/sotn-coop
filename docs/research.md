@@ -8,6 +8,48 @@ pygame on Android finds no system fonts (`android/main.py` turns its fc-list sea
 ## Android version codes (checked on the emulator, 2026-11-29)
 Android installs an APK over the installed one only if its version code isn't lower (`INSTALL_FAILED_VERSION_DOWNGRADE`); an equal one installs either way and keeps the app's data. python-for-android makes the code `"10" + minSdk + the version's parts, two digits each` (1.4.9 → `102410409`) unless `--numeric-version` is given. An uninstall deletes `Android/data/<package>`, which holds our players' castles, so going back needs one fixed code (D237).
 
+## Running Ultimate's builder without a browser (checked 2026-11-29, v1.5)
+The release's `builder.html` runs unchanged in Node 22:
+- **The scripts:** the five `<script>` blocks are, in order, `AudioCore` and `SaturnAssets` (Emscripten), `SotnBuilder` (the TypeScript bundle), `const MANIFEST`, and the page's own code with `const PATCH_B64`.
+- **Running them:** load the first four in a `vm` context that has `atob`, `WebAssembly`, `TextDecoder` and `performance`, and decode the patch.
+- **The build:** call `SotnBuilder.build.buildDisc({ps1, ps1Fs, saturn, psp}, patch, MANIFEST, {audio, satconv}, log)`.
+  - Each disc is an `IsoFs.open()` of a `{size, read(offset, length)}` source.
+  - The tools are `() => AudioCore({})`, and `() => SaturnAssets({preRun: [m => m.ENV.SOTN_MOD_UNCAPPED = "1"]})`.
+- **Cost:** 8 minutes and 2.8 GB of memory. Most of the time goes to applying the patch (2.7 minutes), the Saturn music, and the PSP and Japanese voices.
+- **The discs it takes:** the PS1 US Track 1 (MD5 `acbb3a2e…`), the Saturn JP Track 1 (T-9527G, 204,813 sectors), and the PSP US ISO (ULUS-10277, 542,656 sectors).
+- **On Android, nodejs-mobile v18.20.4 runs it to the same MD5.** On the x86_64 emulator it took 6 minutes 17 seconds, peaking at 2.4 GB.
+  - Load `libnode.so` beside the NDK's `libc++_shared.so`, and call `node::Start(argc, argv)` with the arguments in one contiguous buffer.
+  - stdout goes to stdout, but stderr goes to logcat (tag `nodejs`). A failure looks like a silent exit 1.
+  - It has no full ICU, so `TextDecoder("latin1")` throws. Supply a windows-1252 decoder (WHATWG's "latin1").
+  - It has no global `crypto` (Node 18), and the Saturn converter's `random_get` needs `getRandomValues`. Supply `node:crypto`'s `webcrypto`.
+- **Its own command-line version:** `tools/builder/node/build_disc.ts` wants the patch and manifest as separate files.
+
+## Building SOTN Ultimate from source (checked 2026-11-29, v1.5)
+Its `build_disc.sh` assumes a tree that has been built before. From a fresh clone at a release tag, it took these steps to get the release's exact MD5:
+1. `git submodule update --init --recursive`, a venv with `tools/requirements-python.txt` and the mod's `requirements.txt`, our env's `bin/cc1-psx-26`, and `cargo build --release` of `tools/sotn_str`. Link `disks/us`, `disks/saturn` (the Saturn disc's files) and `disks/psp` (`PSP_GAME/USRDIR/res/ps`).
+2. `make extract`, then `make build_assets`.
+3. Build the plain game once, for the stage maps its generators read: `#define NO_MOD_ULTIMATE` above line 1060 of `include/game.h`, `./sotn.sh build us`, then `ninja -k 0`; DRA and a few stages don't link that way, which is fine. Then restore `game.h`.
+4. Delete objects with no symbols in them: they come from a failed compile, and ninja won't remake them.
+5. The builder's two compiled modules: the `AudioCore` and `SaturnAssets` scripts from the release's `builder.html` saved as `$MOD_WORK/builder/audio/audio_core.js` and `builder/satconv/saturn_assets.js`, which skips building emsdk and FFmpeg. Copy `src/saturn/zero/gen` (the Saturn's sprite headers) from a tree that has them.
+6. `NODE=$(which node)`: `psp_dub.py` checks that the path exists.
+7. On the first run, `build_charmenu.sh` fails before `make disk` has written the new files' sectors into `include/lba_us.h`: run `build_selric2.py` and `make disk` once by hand (with `SOTN_MOD_NO_DIRT=1`), then `build_disc.sh` again.
+
+`scripts/build_ultimate.py` does all of this from a fresh clone. What it learned on top of the steps above:
+- **`lba_us.h`:** Ultimate's repo keeps `include/lba_us.h` without its new files' sectors (`OFF_BIN_RIC2`, `OFF_BIN_MARIA`, ...). Its `make disk` writes them, and DRA's code for them (`cd_mod_char_sd.h`'s `ModCharSdLocs`) compiles only then. A checkout reverts them: keep the plain build's copy and restore it, or the charmenu step fails with "ModCharSdLocs not in dra.elf".
+- **The plain pass's objects are stale:** they're compiled with `NO_MOD_ULTIMATE` in `game.h`, not on the command line, so ninja doesn't remake them. Delete every `*.c.o` after it.
+- **The first build on a fresh tree takes three tries,** with `build_selric2.py` and `make disk` between them.
+- **`bin/satxa`:** compile it up front (`gcc -O2 -o bin/satxa mods/sotn-ultimate/tools/satxa.c -lm`), because a step before `gen_saturn_music.py` runs it.
+- **`mod_ptbr_build.h`:** `build_disc.sh` writes it, and `make extract` needs it first.
+- **Our `sotn-decomp.patch` merges** with git rerere replaying `patches/ultimate/rr-cache`. Its `mods/mariapsp-forpsx` change applies to Ultimate's copy too.
+- **Its stage overlays moved.** Ultimate rebuilt 55 of the 56 stage and boss overlays co-op knows (its `stwrp` BSS starts at 0x80197FD0, retail's at 0x80193AA0), and its own four stages are in `build/us/mod/<name>/`. So the module's generated tables (`overlay_table.c`, `flag_gated.c`, `collectibles.c`) hold both builds' rows, `#ifdef COOP_ULTIMATE`, one size in both, since the launcher ships one `coop.map` and the module's symbols must match it. With retail's rows, the module's first-instruction check refused to patch the targeting helpers, so enemies never chased the partner, and a shared room copied the wrong memory. `build_ultimate.py` regenerates the tables and stops if they changed.
+- **Its DRA code moved; its data didn't.** Anything the module calls or patches in DRA's code by a retail address breaks there: the joint save (the save room's static card functions) hung the game. The module links them by name: map symbols, and DRA's static functions from `dra.elf` (the module Makefile's `DRA_STATICS`); widescreen finds its call inside `MainGame`. DRA's data and BSS addresses (`D_80137E4C` and the like) are retail's on Ultimate too. The character builds call only main.exe, which didn't move.
+- **Its saves are converted only at its title screen.** Ultimate's `StoreSaveData` writes "SAT4": retail's status layout, so the plain game can load it, plus what that can't hold (its new items, the Sprite and Nose Devil cards, a save room in its own areas) in a record at the status's end. Only SEL's `ApplySaveData` converts it back (`save_mgr.h` is built twice, and DRA's copy has `MOD_SAVE_DRA`). Co-op loads joint saves in play through DRA's, which copies the status as it is. So the module keeps a joint save in Ultimate's expanded layout, marked "SAT3", which both its loads take as is (`arrive.c UltimateSaveLayout`), and the host reads its level and XP 0x14 later (`link/jointsave.py`).
+- **Its older decomp names fewer of some tables' entries** (RDAI's PrizeDrops lists 16 of retail's 21; RLIB's Thick Bookcase isn't decompiled). The disc's bytes are retail's, so the Ultimate tables keep retail's entries where Ultimate's source is silent.
+- **Its castle flag bytes from 0x2F0 on** are its own (its README's "Castle flag bytes used"): 0x2F0 is the God Speed Shoes' relic bits, and 0x2F1–0x2F8 each player's JP familiar stats. Co-op shares the shoes' "found" bit and keeps the rest per player.
+- **Its Saturn Maria isn't the one our retail port has (checked 2026-11-30, v1.5).** Since df11991 its generator (`gen_mar_assets.py`, and the builder's `mar_assets.ts`) moves her frames 1 px up and levels her walk, maps her skid (`ric_anim_stop_run`) and adds two animations (`mar_anim_stop_run_b`, `mar_anim_hit_air`). It writes byte-identical animations once and links the other names as aliases (`mar_alias.txt`). Her sounds' attacks are 6 dB up, and each tone's pair voice is the sound at volume 0: the blank pair never stopped, which held DRA's channel groups and silenced the stage's sounds until the next stage. Its `RIC.BIN` holds Richter's timings 16 bytes later past his skid (offset 103600 on). `launcher/saturn_maria.py` and `saturn_maria_sounds.py` make both versions (`v15`); her retail build keeps df11991's (#402).
+
+Co-op on top (`COOP=1`, our patch merged): `make disk` relinks DRA, which drops the boot stub, so append `boot.bin` after it and remaster with `./sotn.sh disk` (which doesn't relink), after `psp_script.py --apply` and `prologue_scroll.py --apply` as Ultimate does. `design/ultimate-coop.md` has the result.
+
 ## Lessons
 **Testing**
 - **The game's palettes live under its framebuffers, in VRAM lines 240-255** (x 0-255 DRA's, 256-511 g_Clut[2], 512-767 a stage's), and loads read them back into RAM (cd.c: the stage's graphics file into g_Clut[0], F_GAME's into g_Clut[1]). Our core's wide band once covered lines 0-255, so a readback while the view was wide got the second bank's zeros: a stage's palettes black, tiles invisible (#359). The band is 240 lines.
@@ -118,7 +160,7 @@ What co-op keeps there (2026-11-18, M17 step 4: three partners; the addresses ar
 |---|---|---|
 | 0x80200000 | 0x80280000 | Saturn Maria's partner build |
 | 0x80280000 | 0x802F11B0 | The module, with each partner body's copy (3 x 15 KB) and two 20 KB buffers for statics of a shared partner build (D214); `coop.ld` stops it at 0x80300000. **Free: 0x802F2000-0x80300000, 56 KB** |
-| 0x80300000 | 0x804C0000 | Character blobs. Maria's, Saturn Maria's and Ultimate Richter's together are 1.75 MB: full |
+| 0x80300000 | 0x804C0000 | Character blobs. Maria's, Saturn Maria's and Ultimate Richter's together are 1.75 MB on retail, 1.77 MB on Ultimate's disc (of 1.75 MiB): full |
 | 0x804C0000 | 0x80500000 | Ultimate Maria's partner build |
 | 0x80500000 | 0x80540000 | Our Richter (COOPRIC.BIN) |
 | 0x80540000 | 0x80571BEC | Alucard's sprites (ARC_F.BIN, 203,756 bytes) |

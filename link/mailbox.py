@@ -4,7 +4,7 @@ import struct
 from dataclasses import astuple, dataclass
 
 COOP_MAGIC = 0x504F4F43  # 'COOP'
-LINK_VERSION = 17
+LINK_VERSION = 18
 # Hand weapons (link.h's CoopWeapon, module/weapons.c), in the 8MB, outside g_CoopLink
 WEAPON_SELF, WEAPON_PARTNER, WEAPON_HAND_SIZE = 0x80710000, 0x80720000, 0x8000
 WEAPON_MAGIC, WEAPON_SIZE = 0x534E5057, 0x7320
@@ -13,8 +13,16 @@ FAMILIAR_SELF, FAMILIAR_PARTNER = 0x807C0000, 0x807E0000
 FAMILIAR_MAGIC, FAMILIAR_SIZE = 0x4C4D4146, 0x10420
 # M13: the partner's status for its body (link.h's CoopStatus): g_Status's two ranges
 STATUS_PARTNER, STATUS_MAGIC = 0x80730000, 0x53544154
-STATUS_RANGES = ((0x80097B9C, 0x4C), (0x80097BFC, 0x34))
-STATUS_HP = 0x80097BA0  # g_Status.hp
+STATUS_A_RETAIL, STATUS_A_SIZE, STATUS_B_RETAIL, STATUS_B_SIZE = 0x80097B9C, 0x4C, 0x80097BFC, 0x34
+STATUS_RANGES = ((STATUS_A_RETAIL, STATUS_A_SIZE), (STATUS_B_RETAIL, STATUS_B_SIZE))  # retail's
+STATUS_HP = 0x80097BA0  # g_Status.hp (retail's)
+# SOTN Ultimate's game (CoopLink.build, design/ultimate-coop.md): g_Status from saveName on is 0x14 later
+BUILD, BUILD_ULTIMATE, STATUS_ULTIMATE_SHIFT = 0x225C6, 1, 0x14
+
+
+def status_ranges(build):
+    shift = STATUS_ULTIMATE_SHIFT if build & BUILD_ULTIMATE else 0
+    return tuple((a + shift, n) for a, n in STATUS_RANGES)
 # Rollback (#86, link.h's CoopRollIn): each partner's buttons by frame, in the 16 MB, 0x100 apart
 ROLL_ADDR, ROLL_MAGIC, ROLL_PADS, ROLL_GUESSES, ROLL_SIZE, ROLL_HP_NONE = 0x80800000, 0x4C4C4F52, 32, 16, 0xC0, 0xFFFF
 _ROLL = struct.Struct("<IIIII32H32HI16HIhh")
@@ -73,7 +81,7 @@ PRIM_SIZE, N_PRIMS = 0x30, 32
 SELF_HITS, PARTNER_HITS = 0x22430, 0x224F4  # M15: u32 count, then CoopHit[16] (0xC each): pvp.c
 HIT_SIZE, N_HITS = 0xC, 16
 RULES = 0x225B8  # the castle's rules (D162): u32 RULE_* bits, then u16 exp, dealt, taken, enemy HP for one player (#316), two pads
-_RULES = struct.Struct("<IHHHHHH")
+_RULES = struct.Struct("<IHHHHH")  # ..., enemyHpPct, ultimate (the u16 after them is the game's: CoopLink.build)
 RULE_NO_SHARED_LEVEL, RULE_NO_SHARED_GOLD, RULE_NO_REVIVE, RULE_NO_FAERIE_REVIVE = 0x001, 0x002, 0x004, 0x008
 RULE_NO_BOSS_PULL, RULE_NO_SCENE_PULL, RULE_NO_NEAR_TARGET, RULE_NO_MAP_TELEPORT = 0x010, 0x020, 0x040, 0x080
 RULE_NO_OFFHAND, RULE_NO_FAMILIARS, RULE_BAT_CARRY = 0x100, 0x200, 0x400  # RULE_BAT_CARRY: on when set
@@ -286,13 +294,25 @@ class Mailbox:
         self.adapter.write_bytes(familiar_partner(k) + 0x20, blob[0x20:])
         self.adapter.write_bytes(familiar_partner(k), blob[:0x20])
 
+    def build(self):
+        """The game the module is built into: BUILD_* bits (0: retail's)."""
+        return struct.unpack("<H", self.adapter.read_bytes(self.address + BUILD, 2))[0]
+
+    def status_ranges(self):
+        """g_Status's two ranges in this game (kept once the module is resident and says its build)."""
+        if getattr(self, "_ranges", None) is None:
+            if not self.ready():
+                return STATUS_RANGES
+            self._ranges = status_ranges(self.build())
+        return self._ranges
+
     def self_hp(self):
         """This game's player's HP (g_Status.hp), for the partner's rollback of its body."""
-        return struct.unpack("<i", self.adapter.read_bytes(STATUS_HP, 4))[0]
+        return struct.unpack("<i", self.adapter.read_bytes(self.status_ranges()[0][0] + 4, 4))[0]
 
     def self_status(self):
         """This game's player status (stats, level, equipment): g_Status's two ranges."""
-        return b"".join(self.adapter.read_bytes(a, n) for a, n in STATUS_RANGES)
+        return b"".join(self.adapter.read_bytes(a, n) for a, n in self.status_ranges())
 
     def write_partner_status(self, blob, k=0):
         """The partner's status, for its body (module/partner.c); magic last."""
@@ -419,10 +439,12 @@ class Mailbox:
     def set_pad_extra(self, bits):
         self.adapter.write_bytes(self.address + PAD_EXTRA, struct.pack("<I", bits))
 
-    def set_rules(self, off=0, exp=0, dealt=0, taken=0, enemy_hp=0):
+    def set_rules(self, off=0, exp=0, dealt=0, taken=0, enemy_hp=0, ultimate=0):
         """The castle's rules (launcher/rules.py's encode()): all zero is the game as we built it.
-        enemy_hp: for one player; the game multiplies it by its players (#316)."""
-        self.adapter.write_bytes(self.address + RULES, _RULES.pack(off, exp, dealt, taken, enemy_hp, 0, 0))
+        enemy_hp: for one player; the game multiplies it by its players (#316). ultimate: SOTN
+        Ultimate's choices (rules.encode_ultimate: the bits it decides << 8, their values); retail's
+        game ignores it."""
+        self.adapter.write_bytes(self.address + RULES, _RULES.pack(off, exp, dealt, taken, enemy_hp, ultimate))
 
     def rules(self):
         return _RULES.unpack(self.adapter.read_bytes(self.address + RULES, _RULES.size))[:5]

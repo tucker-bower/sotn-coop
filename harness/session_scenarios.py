@@ -114,7 +114,8 @@ def assert_converged(run):
 
 def heal(g):
     """Harness-only: HP to max, so ten minutes of button-mashing doesn't end in Game Over."""
-    g.write("g_Status", g.read("g_Status", "<i", 0x240), "<i", 0x23C)
+    k = g.status_shift()  # (SOTN Ultimate's g_Status: from saveName on, later)
+    g.write("g_Status", g.read("g_Status", "<i", 0x240 + k), "<i", 0x23C + k)
 
 
 def soak(run, minutes):

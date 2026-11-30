@@ -11,6 +11,7 @@ Turns the player's own disc into the co-op disc without shipping game data.
 | `modded.py` | Makes a game disc: the player's disc with any number of mods, and co-op layered on top. |
 | `mods/hacks.json` | The SOTN Editor hacks we've tested with co-op, as the bytes each writes (made by `harness/make_hack_patches.py`). |
 | `mods/rando-presets.json` | The randomizer presets that work with co-op: names and descriptions, from the randomizer's own data (WTFPL). |
+| `mods/ultimate.json` | The SOTN Ultimate release the preset makes (D238): its version, source commit, `builder.html` and disc checksums, and nodejs-mobile's for Android. |
 | `ppf.py` | Applies PPF patches, the format the randomizer ships seeds in. |
 | `randomizer.py` | Makes the randomized co-op disc from the player's discs, and reads a disc's seed. |
 | `patcher.py` | The disc patcher, for players and for release builds. |

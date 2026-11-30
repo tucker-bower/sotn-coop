@@ -824,7 +824,8 @@ class Launcher:
         hacks = modded.hacks()
         presets = library.rando_presets()
         rolls = randomizer_tool.available()
-        state = {"preset": None, "seed": "", "file": None, "hacks": set(), "ass": False, "patch": None, "said": ""}
+        state = {"preset": None, "seed": "", "file": None, "hacks": set(), "ass": False, "patch": None, "said": "",
+                 "ultimate": False}
 
         def take(path):
             """A dropped or chosen file: a randomizer seed file or disc, ASS, or another patch."""
@@ -850,8 +851,15 @@ class Launcher:
             return "Surprise me" if pid == randomizer_tool.SURPRISE else presets.get(pid, {}).get("name", pid)
 
         def rows():
+            import ultimate
             out = [{"kind": "action", "key": "build", "label": "Build this mod preset", "value": "",
-                    "hint": "Name it, then it's built (about a minute)."},
+                    "hint": "Name it, then it's built (about a minute)." if not state["ultimate"] else
+                            "Name it, then it's built (about 10 minutes)."},
+                   {"kind": "head", "key": None, "label": "SOTN Ultimate"},
+                   {"kind": "switch", "key": "ultimate", "label": f"v{ultimate.PIN['version']} (by belaLugosiIsDead)",
+                    "value": state["ultimate"],
+                    "hint": "The Saturn's areas, items and Marias, and the PSP dub. Made from your PS1, Saturn and "
+                            "PSP discs. Not with other mods."},
                    {"kind": "head", "key": None, "label": "Alternate Scarlet Symphony"},
                    {"kind": "switch", "key": "ass", "label": "-Final- (by pddmergilla)", "value": state["ass"],
                     "hint": "A remix of the whole game. Downloads 5 MB. Not with hacks."},
@@ -884,6 +892,12 @@ class Launcher:
                 (state["hacks"].add if on else state["hacks"].discard)(hid)
             elif key == "ass":
                 state["ass"] = not state["ass"] if step == 0 else step > 0
+            elif key == "ultimate":
+                state["ultimate"] = not state["ultimate"] if step == 0 else step > 0
+                if state["ultimate"]:
+                    import ultimate
+                    need = ultimate.missing(self.settings.get("saturn_disc"), self.settings.get("dxc_iso"))
+                    state["said"] = ("First add " + " and ".join(need) + " under Options › Game files.") if need else ""
 
         def choose_preset():
             items = [(None, "Off", "No randomizer.")] + [(randomizer_tool.SURPRISE, "Surprise me", "A random preset.")] + \
@@ -937,8 +951,12 @@ class Launcher:
                     except (patcher.DiscError, OSError) as e:
                         state["said"] = str(e)
             elif key == "build":
-                if not (state["preset"] or state["file"] or state["hacks"] or state["ass"] or state["patch"]):
-                    state["said"] = "Choose a mod first: a randomized castle, a hack, Alternate Scarlet Symphony or a patch."
+                others = state["preset"] or state["file"] or state["hacks"] or state["ass"] or state["patch"]
+                if not (others or state["ultimate"]):
+                    state["said"] = "Choose a mod first: SOTN Ultimate, a randomized castle, a hack, Alternate Scarlet Symphony or a patch."
+                    continue
+                if state["ultimate"] and others:
+                    state["said"] = "SOTN Ultimate rebuilds the whole game, so it can't be combined with other mods yet."
                     continue
                 said = self.build_preset(state, retail_t1, presets)
                 if said is None:
@@ -966,15 +984,28 @@ class Launcher:
         except (OSError, patcher.DiscError) as e:
             return str(e)
         mods = ([state["file"]] if state["file"] else []) + ([{"kind": "ass"}] if state["ass"] else []) + \
-               ([state["patch"]] if state["patch"] else []) + ([{"kind": "hacks", "ids": sorted(state["hacks"])}] if state["hacks"] else [])
+               ([state["patch"]] if state["patch"] else []) + ([{"kind": "hacks", "ids": sorted(state["hacks"])}] if state["hacks"] else []) + \
+               ([library.ultimate_mod()] if state.get("ultimate") else [])
+        if state.get("ultimate"):
+            import ultimate
+            need = ultimate.missing(self.settings.get("saturn_disc"), self.settings.get("dxc_iso"))
+            if need:
+                return "First add " + " and ".join(need) + " under Options › Game files."
+            if not ultimate.patch_path().exists():
+                return "This version of the launcher has no SOTN Ultimate patch."
         name = self.ask_text("Name your mod preset", library.describe({"mods": mods}), initial=library.name({"mods": mods}), limit=24)
         if name is None:
             return "Not built: it needs a name."
         g = library.add(self.settings, mods, name.strip() or None)
         try:
-            self.ui_wait("Building modded disc", library.name(g), lambda progress: library.build(
-                self.settings, g, self.settings["disc_source"], self.settings["disc"], self.coop_patch_crc(), progress))
-        except (patcher.DiscError, OSError) as e:
+            if library.is_ultimate(g):
+                self.ui_wait("Making SOTN Ultimate", "The first time, Ultimate's builder and Node.js download. "
+                             "Then about 10 minutes.", lambda progress: library.build(
+                                 self.settings, g, self.settings["disc_source"], self.settings["disc"], self.coop_patch_crc(), progress))
+            else:
+                self.ui_wait("Building modded disc", library.name(g), lambda progress: library.build(
+                    self.settings, g, self.settings["disc_source"], self.settings["disc"], self.coop_patch_crc(), progress))
+        except (patcher.DiscError, OSError, __import__("ultimate").UltimateError) as e:
             library.remove(self.settings, g["id"], keep_files=True)
             save_settings(self.settings)
             return str(e)
@@ -983,13 +1014,34 @@ class Launcher:
 
     # --- characters (design/M8)
 
-    def maria_blob_path(self):
-        return paths.characters_dir() / "maria.blob"
+    def ultimate_game(self):
+        """The game disc in use is SOTN Ultimate's (D238). Its game's g_Status is laid out its own way,
+        so its characters are built for it (its own patches, launcher/ultimate.py) and kept apart."""
+        import library
+        g = library.current(self.settings)
+        return bool(g) and library.is_ultimate(g)
+
+    def char_patches(self, ultimate=None):
+        """The characters' patches for the game in use (ultimate: for that one, whatever is in use)."""
+        if self.ultimate_game() if ultimate is None else ultimate:
+            import ultimate as ult
+            return ult.character_patches()
+        return MARIA_PATCHES
+
+    def char_dir(self, ultimate=None):
+        d = paths.characters_dir()
+        if self.ultimate_game() if ultimate is None else ultimate:
+            import ultimate as ult
+            return d / f"ultimate-{ult.PIN['version']}"
+        return d
+
+    def maria_blob_path(self, ultimate=None):
+        return self.char_dir(ultimate) / "maria.blob"
 
     def maria_ready(self):
         """Maria is made (from the player's DXC disc) for this version's patches. A newer launcher
         remakes her from the disc it remembers, quietly."""
-        blob, about = self.maria_blob_path(), MARIA_PATCHES / "maria.json"
+        blob, about = self.maria_blob_path(), self.char_patches() / "maria.json"
         if not about.exists():
             return False
         if blob.exists() and blob.stat().st_mtime >= about.stat().st_mtime:
@@ -998,7 +1050,7 @@ class Launcher:
         if iso and Path(iso).exists():
             import characters
             try:
-                characters.maria_blob(iso, MARIA_PATCHES, blob)
+                characters.maria_blob(iso, self.char_patches(), blob)
                 return True
             except characters.DiscError:
                 log.exception("remaking Maria")
@@ -1216,6 +1268,8 @@ class Launcher:
                 save_settings(self.settings)
 
     def playable(self, character):
+        if character == ULTIMATE_RICHTER and self.ultimate_game():
+            return self.ultimate_richter_ready()  # SOTN Ultimate's own, from its disc
         if character in (SATURN_MARIA, ULTIMATE_RICHTER):
             return self.saturn_maria_ready()
         return character not in MARIAS or self.maria_ready()
@@ -1224,32 +1278,51 @@ class Launcher:
         """Every made character's blob, for every game: a partner who plays one is drawn from it."""
         import characters
         saturn = self.saturn_maria_ready()
+        richter = self.ultimate_richter_ready() if self.ultimate_game() else saturn and self.ultimate_richter_blob_path().exists()
         parts = [self.maria_blob_path().read_bytes() if self.maria_ready() else None,
                  self.saturn_maria_blob_path().read_bytes() if saturn else None,
-                 self.ultimate_richter_blob_path().read_bytes() if saturn and self.ultimate_richter_blob_path().exists() else None]
+                 self.ultimate_richter_blob_path().read_bytes() if richter else None]
         return characters.blobs(*parts) if any(parts) else None
 
-    def saturn_maria_blob_path(self):
-        return paths.characters_dir() / "saturn-maria.blob"
+    def saturn_maria_blob_path(self, ultimate=None):
+        return self.char_dir(ultimate) / "saturn-maria.blob"
 
-    def ultimate_richter_blob_path(self):
-        return paths.characters_dir() / "ultimate-richter.blob"
+    def ultimate_richter_blob_path(self, ultimate=None):
+        return self.char_dir(ultimate) / "ultimate-richter.blob"
 
-    def make_saturn_characters(self, disc, coop):
-        """Saturn Maria and Ultimate Richter, both from the player's Saturn disc (raises DiscError)."""
+    def ultimate_richter_ready(self):
+        """On SOTN Ultimate's disc, its Richter is its own RIC2.BIN (the Saturn's coat on its Richter),
+        taken from the made disc once."""
+        blob, disc = self.ultimate_richter_blob_path(True), self.disc()
+        if blob.exists() and disc and blob.stat().st_mtime >= disc.stat().st_mtime:
+            return True
         import characters
-        characters.saturn_maria_blob(disc, coop, MARIA_PATCHES, self.saturn_maria_blob_path())
-        characters.ultimate_richter_blob(disc, coop, MARIA_PATCHES, self.ultimate_richter_blob_path())
+        try:
+            characters.ultimate_disc_richter_blob(disc, blob)
+            return True
+        except (characters.DiscError, OSError, TypeError):
+            log.exception("SOTN Ultimate's Richter")
+            return False
+
+    def make_saturn_characters(self, disc, coop, ultimate=None):
+        """Saturn Maria and Ultimate Richter, both from the player's Saturn disc (raises DiscError).
+        On SOTN Ultimate's disc, Saturn Maria is made from its Richter, and its Richter is its own."""
+        import characters
+        ultimate = self.ultimate_game() if ultimate is None else ultimate
+        characters.saturn_maria_blob(disc, coop, self.char_patches(ultimate), self.saturn_maria_blob_path(ultimate))
+        if not ultimate:
+            characters.ultimate_richter_blob(disc, coop, MARIA_PATCHES, self.ultimate_richter_blob_path(False))
 
     def saturn_maria_ready(self):
         """Saturn Maria is made (from the player's Saturn disc and co-op disc) for this version's
         patch. A newer launcher remakes her from the discs it remembers, quietly."""
-        blob, about = self.saturn_maria_blob_path(), MARIA_PATCHES / "sat-maria.json"
+        blob, about = self.saturn_maria_blob_path(), self.char_patches() / "sat-maria.json"
         if not about.exists():
             return False
         if blob.exists() and blob.stat().st_mtime >= about.stat().st_mtime:
             return True
-        disc, coop = self.settings.get("saturn_disc"), self.settings.get("disc")
+        # her patch is from the co-op disc's Richter: on SOTN Ultimate's, its own
+        disc, coop = self.settings.get("saturn_disc"), str(self.disc()) if self.ultimate_game() else self.settings.get("disc")
         if disc and coop and Path(disc).exists() and Path(coop).exists():
             import characters
             try:
@@ -1271,7 +1344,7 @@ class Launcher:
             return
         try:
             self.ui_wait("Adding Maria and Richter (Saturn)", f"From {path.name}\nThis takes about half a minute.",
-                             lambda progress: self.make_saturn_characters(path, self.settings["disc"]))
+                             lambda progress: self.make_saturn_characters(path, self.settings["disc"], False))
         except characters.DiscError as e:
             self.ui.message("That disc won't work", str(e))
             return
@@ -1293,7 +1366,7 @@ class Launcher:
             return
         try:
             self.ui_wait("Adding Maria", f"From {path.name}\nThis takes a few seconds.",
-                             lambda progress: characters.maria_blob(path, MARIA_PATCHES, self.maria_blob_path()))
+                             lambda progress: characters.maria_blob(path, MARIA_PATCHES, self.maria_blob_path(False)))
         except characters.DiscError as e:
             self.ui.message("That disc won't work", str(e))
             return
@@ -1405,7 +1478,7 @@ class Launcher:
             if sat and Path(sat).exists() and not (folder / "sprite-maria-saturn.png").exists():
                 import json
                 about = json.loads((MARIA_PATCHES / "sat-maria.json").read_text())
-                sprites.saturn(sat, self.ultimate_richter_blob_path(), folder, about)
+                sprites.saturn(sat, self.ultimate_richter_blob_path(False), folder, about)
         except Exception:  # noqa: BLE001 - the title has whoever it has
             log.exception("sprites")
         if self.menus:
@@ -1516,7 +1589,7 @@ class Launcher:
         if slot == "psp":
             try:
                 self.ui_wait("Adding Maria", f"From {path.name}. This takes a few seconds.",
-                             lambda progress: characters.maria_blob(path, MARIA_PATCHES, self.maria_blob_path()))
+                             lambda progress: characters.maria_blob(path, MARIA_PATCHES, self.maria_blob_path(False)))
             except characters.DiscError as e:
                 return "psp", moved + str(e), False
             self.settings["dxc_iso"] = str(path)
@@ -1527,7 +1600,7 @@ class Launcher:
             return "saturn", "Attach the PlayStation disc first: the Saturn characters are made from both.", False
         try:
             self.ui_wait("Adding Maria and Richter (Saturn)", f"From {path.name}. About half a minute.",
-                         lambda progress: self.make_saturn_characters(path, self.settings["disc"]))
+                         lambda progress: self.make_saturn_characters(path, self.settings["disc"], False))
         except characters.DiscError as e:
             return "saturn", moved + str(e), False
         self.settings["saturn_disc"] = str(path)
@@ -2171,7 +2244,7 @@ class Launcher:
                     self.save_history(castle)
                     continue
                 sel = castles.index(castle) if castle in castles else 0
-                self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules)
+                self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules, disc=castle.info.get("disc"))
 
     def pick_test_castle(self):
         """A test castle (Tucker, 2026-10-28): a fresh copy of it, to play like any castle (solo, on
@@ -2962,16 +3035,22 @@ class Launcher:
             if k is None:
                 return
             castle = castles[k]
-            self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules)
+            self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules, disc=castle.info.get("disc"))
 
-    def rules_menu(self, name, rules, apply, read_only=False, start=False, mode=None):
+    def rules_menu(self, name, rules, apply, read_only=False, start=False, mode=None, disc=False):
         """The rules, one per row: sliders move with left / right (or a click on the bar), toggles
-        with OK. Each change goes through apply(rules) at once."""
+        with OK. Each change goes through apply(rules) at once. disc: the game disc (library id) the
+        castle is played on, if not the one in use; SOTN Ultimate's adds its own choices."""
+        import library
         import rules as castle_rules
         if self.menus:  # in the game's style (ui/screens/castle_settings.py)
             from ui.screens.castle_settings import castle_settings
             shown = castle_rules.clean(rules)
-            return castle_settings(self.menus, name, shown, apply, read_only, start, mode)
+            if isinstance(mode, dict) and "presets" in mode:  # a new castle: the preset it picks
+                ultimate = lambda: library.is_ultimate(library.get(self.settings, mode.get("preset")))  # noqa: E731
+            else:
+                ultimate = library.is_ultimate(library.get(self.settings, self.settings.get("game_disc") if disc is False else disc))
+            return castle_settings(self.menus, name, shown, apply, read_only, start, mode, ultimate)
         ui, sel = self.ui, 0
         rules = castle_rules.clean(rules)
         sliders = {s[0]: s for s in castle_rules.SLIDERS}

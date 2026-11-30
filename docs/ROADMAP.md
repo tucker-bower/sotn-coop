@@ -8,7 +8,7 @@ Project tracking is in [GitHub issues](https://github.com/tucker-bower/sotn-coop
 
 **Maintenance mode (Tucker, 2026-11-26, D236):** Tucker is stepping back. A nightly agent fixes the bugs players report and ships minor releases (`design/maintenance-mode.md`). The goals that remain:
 1. **1.5: maintenance-ready.** The nightly loop runs a week without help. #300 and #301.
-2. **SOTN Ultimate and ASS compatibility** (#181, #52, perhaps #48): each mod is tested with co-op and installable from the Mods menu. These start when Tucker says.
+2. **SOTN Ultimate and ASS compatibility** (#398, #181): each mod is tested with co-op and installable from the Mods menu. ASS is in (1.4); Ultimate is built (D238, `design/ultimate-coop.md`), with #399 and #400 left for 1.5.0.
 3. **2.0: the inverted castle** (#47). After it, the project is feature-complete.
 
 Trimmed: big lobbies and battle royale (M21, M22), Thor dual screen, community characters, code signing, and the test backlog.
@@ -48,4 +48,5 @@ What's been built so far. Each milestone's acceptance criteria are in its design
 | M21 | Co-op lobbies of 4 or 8 | Trimmed (D236) | `M21-big-lobbies` |
 | M22 | Battle royale, 8 to 32 players | Trimmed (D236) | `M22-battle-royale` |
 | — | Other mods' characters next to ours: Ultimate Maria, Saturn Maria (her HUD and sounds too) and Ultimate Richter | Done (#182, #185) | `character-mods` |
+| — | Co-op on SOTN Ultimate, made from the Mods menu on PC and Android | #398 (built; #399, #400 left) | `ultimate-coop` |
 

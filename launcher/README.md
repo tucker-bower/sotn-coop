@@ -41,6 +41,9 @@ The app players run: menus, castles, both games on screen and bug reports.
 | `test_report.py` | Checks what a report sends and removes. |
 | `test_crash_window.py` | Checks what counts as stopped, and that closing the crash window sends nothing. |
 | `randomizer_tool.py` | Rolls a randomized castle: the randomizer and Node.js, downloaded on first use. |
+| `ultimate.py` | The SOTN Ultimate preset: runs Ultimate's own `builder.html` on the player's three discs (Node on PC, nodejs-mobile on Android, both downloaded on first use), then lays co-op on top. |
+| `ultimate_builder.mjs` | Runs Ultimate's `builder.html` without a browser, reporting each step as a JSON line. |
+| `test_ultimate.py` | Checks the Ultimate preset without discs: the pin, the checked downloads, the library, the runner's protocol, and that both builds ship it. |
 | `rules.py` | A castle's rules: every rule, its default, and what the game gets. |
 | `test_rejoin.py` | Checks rejoining: a castle keeps its room code while recent, and Join offers the last room. |
 | `test_rules.py` | Checks the rules: defaults, per-castle storage, the joiner's copy, the button remap. |

@@ -57,7 +57,7 @@ static const Region s_Regions[] = {
     {0x80139824, 0x4},                  // D_80139824
     {0x8013AECC, 0x4},                  // D_8013AECC
     {0x8013AEE4, 0x4},                  // D_8013AEE4
-    {0x80097BF8, 0x4},                  // g_Status.D_80097BF8 (bit 0: no MP back), between the two ranges
+    {STATUS_B - 4, 0x4},                // g_Status.D_80097BF8 (bit 0: no MP back), between the two ranges
 };
 #define BODY_SIZE (64 * 0xBC + 0x3D0 + (0x80138454 - 0x80137FB4) + 0x280 + 8 + 4 + STATUS_A_SIZE + 0x34 + 0x30 + 0x40 + 0x40 + \
                    0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4)

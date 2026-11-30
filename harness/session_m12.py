@@ -418,7 +418,7 @@ MET_MARIA_IN_CEN = 0xD8
 
 
 # --- the partner's hand-weapon swings (note 2, phase 2: weapons.c) ---------------------------
-def _swing_drawn(run, chars, button, item=None, settle=0):
+def _swing_drawn(run, chars, button, item=None, settle=0, equipment=None):
     """A swings a hand weapon next to B: B gets the weapon's copy (overlay, sheet, palettes)
     through the link, and draws the swing (the same frame of B, from the same state, with and
     without A's sprites, differs; and B drew weapon sprites)."""
@@ -433,7 +433,7 @@ def _swing_drawn(run, chars, button, item=None, settle=0):
     items = [i for i in range(1, N_HAND_ITEMS) if raw[i * EQUIP_SIZE + CATEGORY_OFS] in WEAPON_CATEGORIES]
     hand = 0  # the first hand: □ swings it, for everyone
     item = items[0] if item is None else item
-    a.write(EQUIPMENT, item, "<I")
+    a.write(equipment or EQUIPMENT, item, "<I")  # (SOTN Ultimate's g_Status: session_ultimate)
     as_characters(run, *chars)  # the load loads the weapon
     into_hall(run)
     got = False
@@ -451,7 +451,9 @@ def _swing_drawn(run, chars, button, item=None, settle=0):
         if b.read(drawn_sym, "<I"):
             drawn_at = i
             break
-    run.expect(drawn_at is not None, "B draws A's swing", sprites=b.mailbox("partner_sprite_count"))
+    run.expect(drawn_at is not None, "B draws A's swing", sprites=b.mailbox("partner_sprite_count"),
+               body_weapon_frames=b.read(symbols()["g_CoopBodyWeaponFrames"], "<I"),
+               a=str(a.mailbox("self_presence")), b_sees=str(b.mailbox("partner_presence")), b=str(b.mailbox("self_presence")))
     run.step(settle)
     b.unlink()  # B's host stops writing: the test sets B's partner sprites itself
     state = b.save_state()

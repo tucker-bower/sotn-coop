@@ -24,6 +24,9 @@ COMMANDS["patcher_layer"] = ([str(ROOT / "patcher" / "test_layer.py")], {})
 COMMANDS["patcher_modded"] = ([str(ROOT / "patcher" / "test_modded.py")], {})
 for _flow in UI_FLOWS:
     COMMANDS["ui_" + _flow] = ([str(ROOT / "launcher" / "uxdriver.py"), _flow, "--out", "{out}"], {})
+# SOTN Ultimate's preset, made for real (design/ultimate-coop.md): its builder runs for minutes, so
+# only the full suite (a release) has it
+COMMANDS["ui_sotn_ultimate"] = ([str(ROOT / "launcher" / "uxdriver.py"), "ultimate", "--out", "{out}"], {})
 COMMANDS["ui_online"] = ([str(ROOT / "launcher" / "uxdriver.py"), "online", "--out", "{out}"], {})
 COMMANDS["ui_online_boss_rush"] = (COMMANDS["ui_online"][0], {"COOP_UX_RUSH": "1"})
 COMMANDS["ui_online_streamer"] = (COMMANDS["ui_online"][0], {"COOP_UX_STREAMER": "1"})
@@ -37,7 +40,8 @@ def run_command(name):
     out = TOOLS["out"] / name
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    with tempfile.TemporaryDirectory(prefix="coop-test-", ignore_cleanup_errors=True) as data:
+    # on disk, beside the evidence: a flow's data holds disc images (SOTN Ultimate's: 1.4 GB), never /tmp (RAM)
+    with tempfile.TemporaryDirectory(prefix="coop-test-", dir=TOOLS["out"], ignore_cleanup_errors=True) as data:
         env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", COOP_DATA=data, **extra)
         p = subprocess.run([sys.executable] + [a.replace("{out}", str(out / "flow")) for a in argv], env=env,
                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -47,3 +51,7 @@ def run_command(name):
          "error": None if p.returncode == 0 else f"exit {p.returncode}:\n{tail}"}
     (out / "report.json").write_text(json.dumps(r, indent=1))
     return r
+
+from scenario import FULL_ONLY  # noqa: E402
+
+FULL_ONLY.add("ui_sotn_ultimate")

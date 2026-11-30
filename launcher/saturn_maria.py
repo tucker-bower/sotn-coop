@@ -74,6 +74,38 @@ EXTRA_ANIMS = [
     ("mar_anim_sp_summon2", 0x060C3284),
 ]
 ANIM_GROUPS = 0x060C28A0
+# SOTN Ultimate v1.5's generator (its gen_mar_assets.py and builder), for her build in its own game
+# (characters/maria-saturn ULTIMATE=1; generate(v15=True)): her frames 1 px up and her walk levelled,
+# her skid after a run and when hit in the air, and its own RIC.BIN, in which Richter's timings past
+# his skid sit 16 bytes later. Her retail build keeps df11991's, byte for byte.
+V15_WALK_FIX = {24: 1, 26: -1, 27: -1, 28: -1, 32: -1, 33: -1, 34: -1}  # {frame: dy}, + down
+V15_ANIMS = {"ric_anim_stop_run": 0x060C2A40}
+V15_AFTER = {"ric_anim_run": ("ric_anim_stop_run", 0x060C2A40),
+             "mar_anim_throw_b": [("mar_anim_stop_run_b", 0x060C2A74), ("mar_anim_hit_air", 0x060C2DA8)]}
+V15_RIC_FROM, V15_RIC_SHIFT = 103600, 16
+
+
+def tables(v15):
+    """PL_ANIMS, ANIM_MAP_ORDER and EXTRA_ANIMS for the generator in use."""
+    if not v15:
+        return PL_ANIMS, ANIM_MAP_ORDER, EXTRA_ANIMS
+    pl = []
+    for e in PL_ANIMS:
+        if e[0] in V15_ANIMS:
+            e = (e[0], V15_ANIMS[e[0]])
+        elif len(e) == 3 and e[1] >= V15_RIC_FROM:
+            e = (e[0], e[1] + V15_RIC_SHIFT, e[2])
+        pl.append(e)
+    amap = []
+    for e in ANIM_MAP_ORDER:
+        amap.append(e)
+        if e[0] in V15_AFTER:
+            amap.append(V15_AFTER[e[0]])
+    extra = []
+    for e in EXTRA_ANIMS:
+        extra.append(e)
+        extra += V15_AFTER.get(e[0], [])
+    return pl, amap, extra
 
 FX_RES = 0x060C6D68
 FX_ORDER = [1, 2, 3, 8, 4, 6, 5, 7, 9, 10, 11, 12]
@@ -724,7 +756,8 @@ def sat_anims(prg):
     return out
 
 
-def generate(read_saturn, read_ps1):
+def generate(read_saturn, read_ps1, v15=False):
+    pl_anims, anim_map, extra_anims = tables(v15)
     H = Arrays()
     prg = read_saturn("MARIA.PRG")
     s = MariaSaturn(prg, read_saturn("MARIA.CHR"))
@@ -745,7 +778,7 @@ def generate(read_saturn, read_ps1):
         if c.w > 252 or c.h > 255:
             raise ValueError("sprite size")
     fr_out = []
-    for fr in frames:
+    for f, fr in enumerate(frames):
         if not fr:
             fr_out.append(None)
             continue
@@ -753,7 +786,8 @@ def generate(read_saturn, read_ps1):
         im = s.image(j)
         left = x - im.w // 2
         _, _, x0, y0 = sprites[j]
-        fr_out.append((j, mapcol(kept_cols(left, im.w)[0]) + x0, y - im.h // 2 + y0, 0, fl))
+        dy = V15_WALK_FIX.get(f, 0) - 1 if v15 else 0  # v1.5: the Saturn's y is 1 below the PS1's
+        fr_out.append((j, mapcol(kept_cols(left, im.w)[0]) + x0, y - im.h // 2 + y0 + dy, 0, fl))
     # hitboxes
     hb = []
     o = HITBOX_TABLE - SAT
@@ -769,15 +803,15 @@ def generate(read_saturn, read_ps1):
         return [v for p in pairs for v in p]
     groups = [be32(prg, ANIM_GROUPS - SAT + k * 4) for k in range(14)]
     rev = {}
-    for name, addr in ANIM_MAP_ORDER + EXTRA_ANIMS:
+    for name, addr in anim_map + extra_anims:
         rev.setdefault(addr, name)
-    extra = list(EXTRA_ANIMS)
+    extra = list(extra_anims)
     for addr in groups:
         if addr not in rev:
             name = f"mar_anim_grp_{addr:X}"
             rev[addr] = name
             extra.append((name, addr))
-    for src in PL_ANIMS:
+    for src in pl_anims:
         if len(src) == 1:
             H.put(src[0], 1, hb)
         elif len(src) == 2:
@@ -887,6 +921,6 @@ def array_bytes(size, values):
     return b"".join((v & 0xFFFFFFFF).to_bytes(4, "little") for v in values)
 
 
-def arrays(read_saturn, read_ps1):
-    """{C symbol: its bytes in her overlay}."""
-    return {name: array_bytes(size, values) for name, (size, values) in generate(read_saturn, read_ps1).items()}
+def arrays(read_saturn, read_ps1, v15=False):
+    """{C symbol: its bytes in her overlay} (v15: as SOTN Ultimate v1.5 makes them, for its game)."""
+    return {name: array_bytes(size, values) for name, (size, values) in generate(read_saturn, read_ps1, v15).items()}

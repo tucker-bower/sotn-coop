@@ -137,6 +137,7 @@ class Emu:
         opts.update(options or {})
         self._boot_speedup = boot_speedup
         self._title_frames = 0  # frames in a row at the title or in play (boot_speedup)
+        self.disc, self._status_shift = disc, None
         if boot_speedup:
             opts.update(swanstation_CDROM_ReadSpeedup=BOOT_SPEEDUP, swanstation_CDROM_SeekSpeedup=BOOT_SPEEDUP)
         self._options = DictOptionDriver(variables=opts)
@@ -253,8 +254,27 @@ class Emu:
             "stage": self.read("g_StageId"),
             "room": (self.read("g_Tilemap", "<i", 0x2C), self.read("g_Tilemap", "<i", 0x30)),  # left, top
             "x": x, "y": y, "world_x": scroll_x + x, "world_y": scroll_y + y,
-            "hp": self.read(SYMBOLS["g_Status"] + 0x23C, "<i"),
+            "hp": self.read(SYMBOLS["g_Status"] + 0x23C + self.status_shift(), "<i"),
         }
+
+    def status_shift(self):
+        """How much later g_Status's fields from saveName on are in this game: 0x14 on SOTN Ultimate
+        (design/ultimate-coop.md), else 0. The module says which game it's in (CoopLink.build),
+        once it's resident; until then, 0."""
+        if self._status_shift is None:
+            try:
+                from module import COOP_MAGIC, symbols
+                link = symbols(self.disc)["g_CoopLink"]
+                if self.read(link, "<I") != COOP_MAGIC:
+                    return 0
+                self._status_shift = 0x14 if self.read(link + 0x225C6, "<H") & 1 else 0  # BUILD_ULTIMATE
+            except (KeyError, OSError, ValueError):
+                return 0
+        return self._status_shift
+
+    def status_size(self):
+        """sizeof(PlayerStatus): Ultimate's is the shift and 4 bytes of padding longer."""
+        return 0x334 + (self.status_shift() + 4 if self.status_shift() else 0)
 
     # --- VRAM: 1024 x 1024 16-bit pixels, both banks (our SwanStation build, M13)
     def vram_rect(self, x, y, w, h):

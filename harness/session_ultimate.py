@@ -1,0 +1,338 @@
+"""Co-op on SOTN Ultimate's disc (design/ultimate-coop.md, D238): one game, or two real games, on the
+co-op Ultimate disc scripts/build_ultimate.py makes (module.ultimate_disc()). Its savestates are
+harness/savestates.py's, made on that disc (python harness/savestates.py <its .cue>)."""
+
+import struct
+
+from bots import walker
+from link.mailbox import BUILD_ULTIMATE, STATUS_MAGIC, STATUS_PARTNER, STATUS_ULTIMATE_SHIFT
+from module import symbols, ultimate_disc
+from scenario import scenario
+from session import session_scenario
+
+ULT = (str(ultimate_disc()),) * 2
+HP = 0x80097BA0 + STATUS_ULTIMATE_SHIFT       # g_Status.hp, in Ultimate's g_Status
+STR = 0x80097BB8 + STATUS_ULTIMATE_SHIFT      # g_Status.statsBase[0]
+
+
+def partner_status(game):
+    """(magic, hp, strength) of the partner's status as this game holds it (link.h's CoopStatus:
+    the magic, then g_Status from spellsLearnt, 4 bytes before hp)."""
+    raw = game.read_bytes(STATUS_PARTNER, 0x84)
+    magic, = struct.unpack_from("<I", raw, 0)
+    hp, = struct.unpack_from("<i", raw, 4 + 4)
+    strength, = struct.unpack_from("<i", raw, 4 + 4 + (STR - HP))
+    return magic, hp, strength
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_partners_link(run):
+    """Both games on co-op Ultimate link: each module says it's Ultimate's (CoopLink.build), each
+    sees the other in its castle, and the partner's status (its body's stats) is read from
+    Ultimate's g_Status, 0x14 later than retail's: a change to B's HP and strength reaches A's copy."""
+    a, b = run.s.a, run.s.b
+    run.step(120)
+    builds = [g.mailbox("build") for g in (a, b)]
+    run.expect(builds == [BUILD_ULTIMATE] * 2, "both modules are built into Ultimate's game", builds=builds)
+    pa = a.mailbox("partner_presence")
+    run.expect(pa.room == b.mailbox("self_presence").room, "A sees B in B's room", a_sees=pa.room)
+    b.write(HP, 77, "<i")
+    b.write(STR, 42, "<i")
+    run.step(60)
+    magic, hp, strength = partner_status(a)
+    run.expect(magic == STATUS_MAGIC and (hp, strength) == (77, 42),
+               "A's copy of B's status has B's HP and strength, from Ultimate's g_Status", hp=hp, strength=strength)
+    x0 = a.mailbox("partner_presence").x
+    bot = walker("right", attack_every=0)
+    for i in range(240):
+        run.step(1, p1=("", bot(b.snapshot(), i)))
+    x1 = a.mailbox("partner_presence").x
+    run.expect(x1 != x0, "and A sees B walk", x0=x0, x1=x1)
+
+
+@session_scenario(starts=("gdn", "gdn"), discs=ULT)
+def sotn_ultimate_garden_together(run):
+    """Both players in one of Ultimate's own areas, the Underground Garden (MOD_STAGE_GDN 0x11): the
+    room is shared as in the retail castle (one game the authority, the other its guest, with the
+    authority's enemies), and each sees the other there."""
+    from session_shared import ROLE_AUTHORITY, ROLE_GUEST, roles, stage_entities
+    a, b = run.s.a, run.s.b
+    run.step(180)
+    run.expect(a.read("g_StageId") == b.read("g_StageId") == 0x11, "both games are in the Underground Garden",
+               stages=(a.read("g_StageId"), b.read("g_StageId")))
+    run.expect(sorted(roles(run)) == sorted((ROLE_AUTHORITY, ROLE_GUEST)), "one is the room's authority, the other its guest",
+               roles=roles(run))
+    run.step(30)
+    ea, eb = stage_entities(a), stage_entities(b)
+    if roles(run)[0] == ROLE_GUEST:
+        ea, eb = eb, ea
+    run.expect(set(eb) == set(ea), "the guest's world has exactly the authority's stage entities",
+               only_authority=sorted(set(ea) - set(eb))[:8], only_guest=sorted(set(eb) - set(ea))[:8], entities=len(ea))
+    run.expect(a.mailbox("partner_presence").room == b.mailbox("self_presence").room and
+               b.mailbox("partner_presence").room == a.mailbox("self_presence").room, "each sees the other in the room")
+
+
+CHOICES = 0x80097B90 + STATUS_ULTIMATE_SHIFT + 11  # g_Status.saveName[11]: Ultimate's choice byte (MOD_STATUS_FLAGS)
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_choices_are_the_castles(run):
+    """Ultimate's dub, balance and boss looks are castle rules, the same in both games (launcher/rules.py
+    ULTIMATE): each game's choice byte takes the castle's bits, whatever its player picked on Player
+    Select, and keeps its own (Maria's version, 0x02 and 0x10)."""
+    a, b = run.s.a, run.s.b
+    a.write(CHOICES, 0x08 | 0x02, "<B")   # A picked the PS1 dub, and a PSP Maria
+    b.write(CHOICES, 0x40 | 0x01, "<B")   # B picked the PS1 balance and Saturn boss Richter
+    ultimate = 0x6D00 | 0x20 | 0x04  # rules.encode_ultimate: the Japanese dub and the PSP boss Maria (launcher_rules checks it)
+    for g in (a, b):
+        g.host("set_rules", (0, 0, 0, 0, 0, ultimate))
+    run.step(30)
+    got = [g.read(CHOICES, "<B") for g in (a, b)]
+    run.expect(got == [0x20 | 0x04 | 0x02, 0x20 | 0x04], "both games have the castle's Japanese dub, PSP boss Maria, "
+               "Saturn balance and boss Richter; A keeps its own PSP Maria", choices=[hex(x) for x in got])
+    b.write(CHOICES, 0x08, "<B")  # a save loaded with another
+    run.step(2)
+    run.expect(b.read(CHOICES, "<B") == 0x20 | 0x04, "a choice that comes back (a save) is the castle's again at once",
+               choice=hex(b.read(CHOICES, "<B")))
+
+
+OVERLAY_ROW = 192  # module/overlay_table.h's OverlayInfo
+HAND_COUNT = 0x80097964 + 0x26  # g_Status.equipHandCount[]: before saveName, where retail's is
+ITEM_ASTRAL_DAGGER = 0xA9 + 5   # game_mod.h: its new hand items are 169..175
+CASTLE_FLAG_ASTRAL_DAGGER = 816 + 1  # the Cursed Prison's find 1 (its e_collect.c HEART_DROP_CASTLE_FLAG 816)
+FLAG_GODSPEED, FLAG_FAMILIARS = 0x2F0, 0x2F1  # its README's castle flag bytes
+
+
+@scenario("entrance", disc=ULT[0])
+def sotn_ultimate_overlay_rows_are_its_own(run):
+    """The module's per-stage facts (overlay_table.c) are Ultimate's own on its disc: it rebuilt most
+    stages, so retail's addresses are wrong there, and it has stages of its own. In a stage it moved
+    (the entrance, the Marble Gallery) and in two of its own areas, the stage's row has the helpers'
+    real first instructions, which the module checks before patching them (enemies that target the
+    partner), and a BSS range in the overlay (what a shared room copies)."""
+    from savestates import warp
+    e = run.emu
+    table = symbols(ULT[0])["g_Overlays"]
+    for name, stage in (("the entrance", None), ("the Marble Gallery", 0x00), ("the Underground Garden", 0x11),
+                        ("the Cursed Prison", 0x10)):
+        if stage is not None:
+            warp(e, stage)
+        stage = e.read("g_StageId")
+        at = table
+        while e.read(at, "<i") not in (stage, -1):
+            at += OVERLAY_ROW
+        run.expect(e.read(at, "<i") == stage, f"{name} has a row", stage=hex(stage))
+        bss, size = e.read(at + 4), e.read(at + 8)
+        helpers = [(e.read(at + 12 + 8 * k), e.read(at + 16 + 8 * k)) for k in range(3)]
+        real = [e.read(addr) for addr, _ in helpers]
+        # the row's first instruction, or the module's jump over it: it found the row right, and patched it
+        run.expect(all(r == w or r >> 26 == 2 for r, (_, w) in zip(real, helpers)), f"{name}: the helpers are where its row says",
+                   row=[f"{a:#x}:{w:#010x}" for a, w in helpers], ram=[f"{w:#010x}" for w in real])
+        run.expect(0x80180000 < bss and 0 < size < 0x10000 and all(bss > a for a, _ in helpers),
+                   f"{name}: its BSS is after its code", bss=hex(bss), size=hex(size))
+
+
+@session_scenario(starts=("prs", "prs"), discs=ULT)
+def sotn_ultimate_finds_are_shared(run):
+    """Ultimate's own finds are shared as retail's are (collectibles.c's Ultimate entries): A takes the
+    Cursed Prison's Astral Dagger, one of its new hand items (a combined drop id past the body items),
+    and B gets one too. The God Speed Shoes A finds are found, and on, for B (relic 30, kept in castle
+    flag 0x2F0); A's Sprite and Nose Devil stats (0x2F1 on) stay A's."""
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    before = b.read(HAND_COUNT + ITEM_ASTRAL_DAGGER, "<B")
+    byte, bit = 0x100 + CASTLE_FLAG_ASTRAL_DAGGER // 8, CASTLE_FLAG_ASTRAL_DAGGER % 8
+    a.write("g_CastleFlags", a.read("g_CastleFlags", "<B", byte) | 1 << bit, "<B", byte)
+    a.write("g_CastleFlags", 0x01, "<B", FLAG_GODSPEED)   # found (RELIC_FLAG_FOUND)
+    a.write("g_CastleFlags", 0x55, "<B", FLAG_FAMILIARS)  # the Sprite's experience
+    run.step(90)
+    got = b.read(HAND_COUNT + ITEM_ASTRAL_DAGGER, "<B")
+    run.expect(got == before + 1, "B gets an Astral Dagger of its own", before=before, after=got)
+    run.expect(b.read("g_CastleFlags", "<B", FLAG_GODSPEED) == 0x03, "B has the God Speed Shoes, switched on",
+               shoes=hex(b.read("g_CastleFlags", "<B", FLAG_GODSPEED)))
+    run.expect(b.read("g_CastleFlags", "<B", FLAG_FAMILIARS) == 0, "A's familiar stats stay A's",
+               b_has=hex(b.read("g_CastleFlags", "<B", FLAG_FAMILIARS)))
+    b.write("g_CastleFlags", 0x01, "<B", FLAG_GODSPEED)  # B switches them off
+    run.step(60)
+    run.expect(a.read("g_CastleFlags", "<B", FLAG_GODSPEED) == 0x01 and b.read("g_CastleFlags", "<B", FLAG_GODSPEED) == 0x01,
+               "switching them off is B's own: A's stay as A left them")
+
+
+PLAYER_ALUCARD, GAME_MAIN_MENU, GAME_PROLOGUE = 0, 8, 5  # g_PlayableCharacter; g_GameState: name entry, the opening video
+
+
+@scenario(None, disc=ULT[0])
+def sotn_ultimate_player_select_is_alucards(run):
+    """A new game on Ultimate's disc goes through its Player Select by itself, as Alucard (coop.c's
+    UltimatePlayerSelect): co-op's world is Alucard's whoever plays, and the castle makes Ultimate's
+    choices. The player here presses only Right, which would pick Richter, and the game still starts
+    the prologue with Alucard's world."""
+    e = run.emu
+    for _ in range(6000):
+        if e.read("g_GameState") == 1:  # the title
+            break
+        run.step(1)
+    for frames, pad in ((600, ""), (2, "start"), (360, ""), (2, "cross"), (300, ""), (2, "cross"), (120, ""),
+                        (2, "cross"), (20, ""), (2, "start")):  # launcher/app.py NEW_GAME_INPUTS
+        run.step(frames, p1=pad)
+    seen = False
+    for i in range(1200):
+        seen |= e.read("g_GameState") == GAME_MAIN_MENU and e.read("g_GameEngineStep") == 0x13
+        if e.read("g_GameState") == GAME_PROLOGUE:
+            break
+        run.step(1, p1="right" if i % 20 < 2 else "")
+    run.expect(seen, "Ultimate's Player Select came up")
+    run.expect(e.read("g_GameState") == GAME_PROLOGUE, "and the game started by itself", state=e.read("g_GameState"))
+    run.expect(e.read("g_PlayableCharacter") == PLAYER_ALUCARD, "with Alucard's world",
+               character=e.read("g_PlayableCharacter"))
+
+
+HEARTS_U, SUBWEAPON_U = 0x80097BA8 + STATUS_ULTIMATE_SHIFT, 0x80097BFC + STATUS_ULTIMATE_SHIFT  # Ultimate's g_Status
+
+
+def characters_play(run, pair):
+    """Each game loads as its character (a joint save and its load: how Continue brings them in),
+    then walks and throws a subweapon. Its hearts are spent from Ultimate's g_Status: a character
+    built against retail's headers reads them 0x14 too early, and spends nothing there."""
+    from session_m8 import NAMES, reload_game
+    games = (run.s.a, run.s.b)
+    for g, c in zip(games, pair):
+        g.host("set_player", character=c)
+    for k, g in enumerate(games):
+        run.expect(reload_game(run, g), f"{'AB'[k]} loads as {NAMES[pair[k]]}")
+    got = tuple(g.mailbox("self_presence").character for g in games)
+    run.expect(got == pair, "each game plays its pick", got=got)
+    seen = tuple(g.mailbox("partner_presence").character for g in games)
+    run.expect(seen == pair[::-1], "and each sees the other's", seen=seen)
+    for g in games:
+        g.write(SUBWEAPON_U, 1)  # the dagger (Maria: her first guardian)
+        g.write(HEARTS_U, 50, "<i")
+    s0 = [g.snapshot() for g in games]
+    throw = ["up+triangle" if c == 3 else "up+square" for c in pair]  # Ultimate Maria's guardians: Triangle
+    for i, p in enumerate(["left"] * 90 + ["left+cross"] * 6 + [""] * 40 + ["throw"] * 3 + [""] * 60):
+        run.step(1, p1=tuple(t if p == "throw" else p for t in throw))
+    for k, g in enumerate(games):
+        s1, name = g.snapshot(), f"{'AB'[k]} ({NAMES[pair[k]]})"
+        run.expect(s1["world_x"] < s0[k]["world_x"] - 20 or s1["room"] != s0[k]["room"], f"{name} moves",
+                   before=s0[k], after=s1)
+        run.expect(g.read(HEARTS_U, "<i") < 50, f"{name} throws a subweapon, for hearts from Ultimate's g_Status",
+                   hearts=g.read(HEARTS_U, "<i"))
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(1, 2))
+def sotn_ultimate_coop_richter_and_maria(run):
+    """Co-op Richter and Co-op Maria on Ultimate's disc: Richter from its disc (built in its tree),
+    Maria from the patches built for its game (scripts/build_ultimate.py characters)."""
+    characters_play(run, (1, 2))
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(5, 3))
+def sotn_ultimate_richter_and_ultimate_maria(run):
+    """Ultimate Richter and Ultimate Maria on Ultimate's disc: Richter is its own RIC2.BIN (the
+    Saturn's coat), Maria the PSP Maria built for its game."""
+    characters_play(run, (5, 3))
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(0, 4))
+def sotn_ultimate_alucard_and_saturn_maria(run):
+    """Alucard and Saturn Maria on Ultimate's disc (#399): she's built in Ultimate's tree from its own
+    Saturn Maria (characters/maria-saturn ULTIMATE=1), her patch from its RIC.BIN, and made as its
+    v1.5 makes her. She plays in her game, and Alucard's draws her from her partner build."""
+    from coop_env import TOOLS
+    from scenarios_m13 import _partner_pair
+    characters_play(run, (0, 4))
+    run.s.b.screenshot().save(TOOLS["out"] / "sotn_ultimate_alucard_and_saturn_maria" / "saturn_maria.png")
+    _partner_pair(run, 0, 4)
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_saturn_weapon_on_partner(run):
+    """A Saturn weapon (the Astral Dagger, weapon 62, from Ultimate's WEAPON2.BIN) reaches the partner
+    as retail's weapons do (weapons.c copies whatever the swinger's game loaded), and B's body of A
+    swings it itself (partner.c's BodyWeaponsIn, #343: a weapon the body can run is drawn with it)."""
+    from coop_env import TOOLS
+    from link.mailbox import WEAPON_MAGIC, WEAPON_PARTNER
+    from scenarios_m8 import EQUIPMENT
+    from session_m8 import as_characters
+    from session_shared import into_hall
+    a, b = run.s.a, run.s.b
+    a.write(EQUIPMENT + STATUS_ULTIMATE_SHIFT, ITEM_ASTRAL_DAGGER, "<I")
+    as_characters(run, 0, 0)  # the load loads the weapon
+    into_hall(run)
+    got = False
+    for _ in range(300):
+        run.step(1)
+        if b.read(WEAPON_PARTNER, "<I") == WEAPON_MAGIC:
+            got = True
+            break
+    run.expect(got, "B has A's Astral Dagger (its copy came through the link)")
+    ran = symbols(ULT[1])["g_CoopBodyWeaponFrames"]
+    before = b.read(ran, "<I")
+    for i in range(240):
+        run.step(1, ("square" if i % 40 < 2 else "", ""))
+        if i == 8:
+            b.screenshot().save(TOOLS["out"] / run.name / "b_swing.png")
+    run.expect(b.read(ran, "<I") > before, "B's body of A swings it itself", frames=b.read(ran, "<I") - before)
+
+
+RELIC_JP_0 = 23  # the Sprite's card on Ultimate (its game.h: "Sprite / Nose Devil cards keep RELIC_JP_0 / RELIC_JP_1")
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_sprite_on_partner(run):
+    """A joint save and its load keep Ultimate's own status (arrive.c UltimateSaveLayout: its "SAT4"
+    save is converted back only by its title screen, and co-op loads in play): one of its new items,
+    the HP after them, and the Sprite's card. Then the Sprite, one of the Japanese familiars it brings
+    back, follows A, and B gets its copy to draw beside A, as with retail's familiars."""
+    from link.mailbox import FAMILIAR_MAGIC, FAMILIAR_PARTNER
+    from session_m8 import reload_game
+    a, b = run.s.a, run.s.b
+    a.write(0x80097964 + RELIC_JP_0, 0x03, "<B")  # g_Status.relics: found, and on
+    a.write(HAND_COUNT + ITEM_ASTRAL_DAGGER, 2, "<B")
+    a.write(HP, 61, "<i")
+    run.expect(reload_game(run, a), "A loads with its card on")
+    kept = (a.read(0x80097964 + RELIC_JP_0, "<B"), a.read(HAND_COUNT + ITEM_ASTRAL_DAGGER, "<B"), a.read(HP, "<i"))
+    run.expect(kept == (0x03, 2, 61), "the load kept the Sprite's card, two Astral Daggers and the HP",
+               card_daggers_hp=kept)
+    got = False
+    for _ in range(600):
+        run.step(1)
+        if b.read(FAMILIAR_PARTNER, "<I") == FAMILIAR_MAGIC:
+            got = True
+            break
+    run.expect(got, "B has A's familiar (its copy came through the link)", loaded=a.read("g_ServantLoaded"))
+    run.expect(a.read("g_ServantLoaded") != 0, "A's game loaded it", loaded=a.read("g_ServantLoaded"))
+
+
+GDN_BOSS_ROOM, GDN_BEFORE_BOSS = 2 * 8, 3 * 8  # the Garden's rooms, as offsets in its table (gen/rooms.c): (21,44), and (17-20,44) left of it
+SKELETON_LEADER, SKELETON_LEADER_HP = 404, 444  # its enemy record 0x194 (gen_saturn_enemies.py)
+
+
+@session_scenario(starts=("gdn", "gdn"), discs=ULT)
+def sotn_ultimate_skeleton_leader_together(run):
+    """The Garden's boss, the Skeleton Leader, is a boss to co-op (boss.c knows Ultimate's own
+    records): A walks into his room and its presence shows a boss fight, his HP is doubled for the
+    duo as retail's bosses' are (Ultimate's 26 enemy records are scaled too), and B is pulled in."""
+    import struct
+    from link.mailbox import BOSS
+    from session_m5 import wait_pulled
+    from session_progress import arrive
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    arrive(run, a, 0x11, GDN_BEFORE_BOSS, 1000, 135)
+    fight = None
+    for i in range(1800):
+        run.step(1, p1=("right", ""))
+        if i % 30 == 0:
+            a.write(HP, 300, "<i")
+        if a.mailbox("self_presence").flags & BOSS:
+            fight = i
+            break
+    run.expect(fight is not None, "A walks into the Skeleton Leader's room: a boss fight", room=a.mailbox("self_presence").room)
+    run.step(60)
+    raw = a.read_bytes("g_Entities", 0xBC * 256)
+    hps = [struct.unpack_from("<h", raw, k * 0xBC + 0x3E)[0] for k in range(64, 256)
+           if struct.unpack_from("<H", raw, k * 0xBC + 0x26)[0] and struct.unpack_from("<H", raw, k * 0xBC + 0x3A)[0] == SKELETON_LEADER]
+    run.expect(hps and max(hps) == 2 * SKELETON_LEADER_HP, "his HP is doubled for the two of them", hp=hps)
+    run.expect(wait_pulled(run, b, a, 1200) is not None, "B is pulled into the boss room",
+               a=a.mailbox("self_presence").room, b=b.mailbox("self_presence").room)

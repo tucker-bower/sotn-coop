@@ -250,7 +250,9 @@ def _ranges(indexes):
     return out
 
 
-def make(retail_track1, coop_bin, out_dir, version):
+def make(retail_track1, coop_bin, out_dir, version, game="SLUS-00067"):
+    """The patch from the player's disc (retail, or game: another disc it's for, e.g. "ultimate-1.5",
+    design/ultimate-coop.md) to the co-op disc."""
     retail = Path(retail_track1).read_bytes()
     coop = Path(coop_bin).read_bytes()
     # Every sector we changed goes in with its checksums zeroed: the patcher computes them.
@@ -271,18 +273,19 @@ def make(retail_track1, coop_bin, out_dir, version):
         ours = find_file(coop, name)
         if ours and theirs:
             moving.append(_span(ours) + _span(theirs))
-    meta = json.dumps({"game": "SLUS-00067", "mod": "sotn-coop", "version": version,
+    meta = json.dumps({"game": game, "mod": "sotn-coop", "version": version,
                        "seal": _ranges(sealed), "disc_crc32": f"{zlib.crc32(coop):08x}"}).encode()
     patch = bps.create(retail, bytes(target), meta, moving=moving)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "sotn-coop.bps").write_bytes(patch)
+    name = "sotn-coop.bps" if game == "SLUS-00067" else f"sotn-coop-{game}.bps"
+    (out / name).write_bytes(patch)
     info = bps.info(patch)
-    (out / "manifest.json").write_text(json.dumps({
-        "version": version, "game": "SLUS-00067", "source_size": info[0], "target_size": info[1],
+    (out / name.replace(".bps", ".json") if game != "SLUS-00067" else out / "manifest.json").write_text(json.dumps({
+        "version": version, "game": game, "source_size": info[0], "target_size": info[1],
         "source_crc32": f"{info[3]:08x}", "target_crc32": f"{zlib.crc32(coop):08x}", "patch_bytes": len(patch),
     }, indent=1))
-    return out / "sotn-coop.bps"
+    return out / name
 
 
 def main():

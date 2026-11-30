@@ -31,7 +31,11 @@ cp -r "$MOD/launcher/assets" "$STAGE/launcher/"
 cp -r "$MOD/launcher/ui" "$STAGE/launcher/" && find "$STAGE/launcher/ui" -name __pycache__ -prune -exec rm -rf {} +   # the menus in the game's style
 cp "$MOD"/link/*.py "$STAGE/link/"
 cp "$MOD"/patcher/{bps,patcher,sectors,layer,ppf,randomizer,modded,sectordiff}.py "$MOD/patcher/collectibles.json" "$MOD/.env/release/sotn-coop.bps" "$MOD/.env/release/manifest.json" "$STAGE/patcher/"
-mkdir -p "$STAGE/patcher/mods" && cp "$MOD/patcher/mods/hacks.json" "$MOD/patcher/mods/rando-presets.json" "$STAGE/patcher/mods/"   # SOTN Editor's tested hacks
+mkdir -p "$STAGE/patcher/mods" && cp "$MOD/patcher/mods/hacks.json" "$MOD/patcher/mods/rando-presets.json" "$MOD/patcher/mods/ultimate.json" "$STAGE/patcher/mods/"   # SOTN Editor's tested hacks; the SOTN Ultimate release we support
+cp "$MOD/launcher/ultimate_builder.mjs" "$STAGE/launcher/"   # SOTN Ultimate's builder, run without a browser
+cp "$MOD"/.env/ultimate/out/sotn-coop-ultimate-*.{bps,json} "$STAGE/patcher/" || { echo "no SOTN Ultimate patch in .env/ultimate/out: run scripts/build_ultimate.py" >&2; exit 1; }
+ULT_V=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$MOD/patcher/mods/ultimate.json")
+mkdir -p "$STAGE/patcher/ultimate-$ULT_V-maria" && cp "$MOD"/.env/ultimate/out/maria/*.{bps,json} "$STAGE/patcher/ultimate-$ULT_V-maria/" || { echo "no SOTN Ultimate characters in .env/ultimate/out/maria: run scripts/build_ultimate.py" >&2; exit 1; }  # its g_Status layout (launcher/ultimate.py character_patches): the patches only, never a blob (game data)
 # the same as the installer's (scripts/build_release.sh): 0.13 to 0.16.0 left out maria-partner.bps
 cp "$MOD"/.env/out/maria/{maria.json,maria.bps,maria-partner.bps,maria-vh.bps,maria-vb.bps,ult-maria.bps,ult-maria-partner.bps,sat-maria.bps,sat-maria-partner.bps,sat-maria.json} "$STAGE/patcher/maria/"
 cp "$ROOT"/config/symbols.us.txt "$ROOT"/config/symbols.us.main.txt "$ROOT"/config/symbols.us.dra.txt "$STAGE/config/"
@@ -49,6 +53,7 @@ echo "== cores ($A/cores: built from the current SwanStation source, #390)"
 for arch in "${ARCHES[@]}"; do
     python3 "$MOD/scripts/core_stamp.py" check "$A/cores/$arch/swanstation_libretro_android.so"
     mkdir -p "$STAGE/bin/$arch" && cp "$A/cores/$arch/swanstation_libretro_android.so" "$STAGE/bin/$arch/"
+    cp "$A/ndk/25.2.9519653/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$( [ "$arch" = arm64-v8a ] && echo aarch64 || echo x86_64 )-linux-android/libc++_shared.so" "$STAGE/bin/$arch/"   # nodejs-mobile needs it (SOTN Ultimate, launcher/ultimate.py)
 done
 
 echo "== no game data in the app"
