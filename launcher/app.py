@@ -2202,7 +2202,7 @@ class Launcher:
                     self.save_history(castle)
                     continue
                 sel = castles.index(castle) if castle in castles else 0
-                self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules)
+                self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules, disc=castle.info.get("disc"))
 
     def pick_test_castle(self):
         """A test castle (Tucker, 2026-10-28): a fresh copy of it, to play like any castle (solo, on
@@ -2993,16 +2993,22 @@ class Launcher:
             if k is None:
                 return
             castle = castles[k]
-            self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules)
+            self.rules_menu(castle.name, castle_rules.for_castle(castle, self.settings), castle.set_rules, disc=castle.info.get("disc"))
 
-    def rules_menu(self, name, rules, apply, read_only=False, start=False, mode=None):
+    def rules_menu(self, name, rules, apply, read_only=False, start=False, mode=None, disc=False):
         """The rules, one per row: sliders move with left / right (or a click on the bar), toggles
-        with OK. Each change goes through apply(rules) at once."""
+        with OK. Each change goes through apply(rules) at once. disc: the game disc (library id) the
+        castle is played on, if not the one in use; SOTN Ultimate's adds its own choices."""
+        import library
         import rules as castle_rules
         if self.menus:  # in the game's style (ui/screens/castle_settings.py)
             from ui.screens.castle_settings import castle_settings
             shown = castle_rules.clean(rules)
-            return castle_settings(self.menus, name, shown, apply, read_only, start, mode)
+            if isinstance(mode, dict) and "presets" in mode:  # a new castle: the preset it picks
+                ultimate = lambda: library.is_ultimate(library.get(self.settings, mode.get("preset")))  # noqa: E731
+            else:
+                ultimate = library.is_ultimate(library.get(self.settings, self.settings.get("game_disc") if disc is False else disc))
+            return castle_settings(self.menus, name, shown, apply, read_only, start, mode, ultimate)
         ui, sel = self.ui, 0
         rules = castle_rules.clean(rules)
         sliders = {s[0]: s for s in castle_rules.SLIDERS}

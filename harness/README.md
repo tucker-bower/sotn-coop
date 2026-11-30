@@ -31,6 +31,7 @@ Headless SOTN games for testing, plus the tests that drive them.
 | `scenarios_m8.py` | One-game tests of Richter and Maria in Alucard's castle. |
 | `scenarios_relics.py` | Relics, per character. |
 | `scenarios_ultimate.py` | Other mods' characters: Ultimate Maria in the castle, her sub-weapons, and as the partner. |
+| `session_ultimate.py` | Two games on the SOTN Ultimate disc: linked, its own areas together, and its choices set by the castle. |
 | `scenarios_widescreen.py` | Widescreen in one game: the shape option, fades, every stage's windows, a red door that comes back, no judder near a room's edge. |
 | `session.py` | Runs two linked games, on the couch or online. |
 | `session_bossrush.py` | Boss rush, end to end. |

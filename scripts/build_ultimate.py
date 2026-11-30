@@ -338,6 +338,26 @@ def coop_build(out):
     shutil.copy2(TREE / "build/coop/coop.map", out.with_suffix(".coop.map"))  # the harness reads the module's symbols
 
 
+# The module's per-stage tables hold both builds' facts, read from both trees: Ultimate rebuilt
+# most stages (their addresses), and has its own stages, finds and flag-gated entities.
+TABLES = {"gen_overlay_table.py": ("module/overlay_table.c",),
+          "gen_flag_gated.py": ("module/flag_gated.c", "docs/flag-gated-entities.md"),
+          "gen_collectibles.py": ("module/collectibles.c", "patcher/collectibles.json")}
+
+
+def tables():
+    """Regenerates them from this Ultimate tree: a new Ultimate version can move what they say. If
+    they changed, the retail disc is built from the old ones, so it stops: rebuild retail, commit."""
+    files = [f for out in TABLES.values() for f in out]
+    before = {f: (REPO / f).read_bytes() for f in files}
+    for gen in TABLES:
+        run(sys.executable, HERE / gen, cwd=REPO, quiet=True)
+    changed = [f for f in files if (REPO / f).read_bytes() != before[f]]
+    if changed:
+        sys.exit("The module's tables changed for this Ultimate (" + ", ".join(changed) + "): rebuild retail "
+                 "(scripts/rebuild_fixtures.sh), run this again, and commit them.")
+
+
 # The module symbols the shipped launcher reads from the one coop.map it ships (retail's): on
 # co-op Ultimate they must be where they are on retail
 LAUNCHER_SYMBOLS = ("g_CoopLink", "g_CoopBodyOff", "g_CoopRichterState", "g_Collectibles")
@@ -398,6 +418,8 @@ def main():
     folder = big_folder()
     source()
     setup()
+    log("the module's tables, from this Ultimate")
+    tables()
     hooks()
     coop = folder / f"sotn_coop_ultimate_v{PIN['version']}.bin"
     coop_build(coop)

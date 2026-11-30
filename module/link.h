@@ -364,7 +364,8 @@ typedef struct {
     /* 0x225BE */ u16 dealtPct;     // damage the player deals, % (0: 100)
     /* 0x225C0 */ u16 takenPct;     // damage the player takes, after defense, % (0: 100)
     /* 0x225C2 */ u16 enemyHpPct;   // enemies' HP for one player, % (0: 100); more players multiply it (#316)
-    /* 0x225C4 */ u16 rulesPad2;
+    /* 0x225C4 */ u16 ultimate;     // SOTN Ultimate's choices, the same in both games: the bits of its
+                                    // g_Status.saveName[11] the castle decides << 8, their values (design/ultimate-coop.md)
     /* 0x225C6 */ u16 build;        // game's own, from the start: BUILD_* (the game it's built into)
     /* 0x225C8 */ CoopPartnerIn more[COOP_PARTNERS - 1]; // host writes: partners 1 and 2 (M17)
 } CoopLink; // size = 0x23788

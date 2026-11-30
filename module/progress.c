@@ -50,6 +50,11 @@ extern const CoopCollectiblesHead g_Collectibles;
 #define FLAG_NO4_WATER_BLOCKED 0xC1
 #define FLAG_NO4_SKELETON_APE_AND_BRIDGE 0xC7
 #define FLAG_COLLECTIBLES 0x100
+// SOTN Ultimate's bytes past every stage's (its README, "Castle flag bytes used"; nothing uses them
+// on retail): the God Speed Shoes' relic bits (relic 30, one past g_Status.relics), shared as any
+// relic is, and from 0x2F1 each player's own: the JP familiars' stats, and its translation's state.
+#define FLAG_ULT_GODSPEED 0x2F0
+#define FLAG_ULT_OWN 0x2F1
 
 static u8 s_Flags[LEN(g_CastleFlags)] __attribute__((aligned(4)));
 static u8 s_Map[LEN(g_CastleMap)] __attribute__((aligned(4)));
@@ -109,7 +114,7 @@ static bool Emit(u8 type, u16 a, u32 b) {
 bool ProgressEmit(u8 type, u16 a, u32 b) { return Emit(type, a, b); }
 
 static bool IsExcluded(s32 i) {
-    return i == FLAG_NO1_WEATHER || i == FLAG_NO1_BIRD_CYCLE || i == FLAG_PROLOGUE_COMPLETE;
+    return i == FLAG_NO1_WEATHER || i == FLAG_NO1_BIRD_CYCLE || i == FLAG_PROLOGUE_COMPLETE || i >= FLAG_ULT_OWN;
 }
 
 static bool IsCounter(s32 i) {
@@ -119,6 +124,11 @@ static bool IsCounter(s32 i) {
 static u8 MergeFlag(s32 i, u8 mine, u8 theirs) {
     if (IsCounter(i)) {
         return mine > theirs ? mine : theirs;
+    }
+    if (i == FLAG_ULT_GODSPEED) { // found by the partner: here it arrives switched on, as a relic
+        // does (func_800FE044); switching it off or on is each player's own
+        return (theirs & RELIC_FLAG_FOUND) && !(mine & RELIC_FLAG_FOUND) ? mine | RELIC_FLAG_FOUND | RELIC_FLAG_ACTIVE
+                                                                            : mine;
     }
     return mine | theirs;
 }

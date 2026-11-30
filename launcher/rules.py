@@ -54,6 +54,24 @@ TOGGLES = (
     ("pvp", "PvP", "Your attacks hurt each other.", False, 0),
     ("remap", "Button remap", "Swap buttons for both players.", False, 0),
 )
+# SOTN Ultimate's own choices (design/ultimate-coop.md, D238), the same in both games: each player
+# picks them on Ultimate's Player Select, so the castle's win. (id, label, hint, default, ((value,
+# name, the bits it sets), ...), the bits of Ultimate's choice byte it decides: g_Status.saveName[11],
+# its game_mod.h MOD_FLAG_*). Shown only for a castle on an Ultimate disc; the defaults are Ultimate's
+# own (its byte 0).
+ULTIMATE = (
+    ("ult_dub", "Voices and script", "The PSP's English dub, the PS1's, or the Japanese voices with the PSP script.",
+     "psp", (("psp", "PSP", 0), ("ps1", "PS1", 0x08), ("jp", "Japanese", 0x20)), 0x28),
+    ("ult_balance", "Balance", "Saturn: the Saturn's gear and enemies, and for Richter and Maria, every room open and 100 HP. "
+     "PS1: the PS1's, and retail's rules for them.",
+     "saturn", (("saturn", "Saturn", 0), ("ps1", "PS1", 0x40)), 0x40),
+    ("ult_boss_richter", "Richter as a boss", "How Richter looks in the castle's last fight.",
+     "ps1", (("ps1", "PS1", 0), ("saturn", "Saturn", 0x01)), 0x01),
+    ("ult_boss_maria", "Maria as a boss", "Which Maria you fight in the Castle Center.",
+     "saturn", (("saturn", "Saturn", 0), ("psp", "PSP", 0x04)), 0x04),
+)
+ULTIMATE_GROUP = ("SOTN Ultimate", tuple(u[0] for u in ULTIMATE))
+
 REMAP_BUTTONS = ("cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2")
 BUTTON_NAMES = {"cross": "Cross", "circle": "Circle", "square": "Square", "triangle": "Triangle",
                 "l1": "L1", "r1": "R1", "l2": "L2", "r2": "R2"}
@@ -80,7 +98,8 @@ LEVELS = tuple(n for n, _ in DIFFICULTIES) + (CUSTOM,)
 # 3 and 4 (M17) are a choice, so a two-player castle plays as before.
 MAX_PLAYERS = (2, 3, 4)
 MAX_PLAYERS_HINT = "Online. With 3 or 4, anyone with the room code can drop in while you play."
-DEFAULTS = {"difficulty": "Medium", "max_players": 2, **{s[0]: s[3] for s in SLIDERS}, **{t[0]: t[3] for t in TOGGLES}, "remap_map": {}}
+DEFAULTS = {"difficulty": "Medium", "max_players": 2, **{s[0]: s[3] for s in SLIDERS}, **{t[0]: t[3] for t in TOGGLES},
+            **{u[0]: u[3] for u in ULTIMATE}, "remap_map": {}}
 # The settings screen's groups, in order: (heading, the rules under it)
 GROUPS = (
     ("Balance", ("enemy_hp_player_pct", "taken_pct", "exp_pct", "aggro")),
@@ -138,6 +157,9 @@ def clean(stored):
     for t in TOGGLES:
         if isinstance(stored.get(t[0]), bool):
             out[t[0]] = stored[t[0]]
+    for key, *_, choices, _ in ULTIMATE:
+        if stored.get(key) in [c[0] for c in choices]:
+            out[key] = stored[key]
     if "alucard_stats" not in stored and stored.get("growth") is False:
         out["alucard_stats"] = False  # a castle from before the split: growth was both
     remap = stored.get("remap_map")
@@ -164,8 +186,8 @@ def legacy(settings):
 
 
 def encode(rules):
-    """What the game gets: (the RULE_* / OPT_NO_* bits, exp, dealt, taken, enemy HP for one player),
-    the percentages 0 at their defaults. The game multiplies the enemy HP by its players (PLAYERS_HP)."""
+    """What the game gets: (the RULE_* / OPT_NO_* bits, exp, dealt, taken, enemy HP for one player,
+    SOTN Ultimate's choices), the percentages 0 at their defaults. The game multiplies the enemy HP by its players (PLAYERS_HP)."""
     rules = clean(rules)
     off = 0
     for key, _, _, _, bit in TOGGLES:
@@ -177,7 +199,28 @@ def encode(rules):
     def pct(key):
         return 0 if rules[key] == DEFAULTS[key] else rules[key]
     # (the game also takes a "damage dealt" percentage: no rule sets it any more, so it's the default)
-    return (off, pct("exp_pct"), 0, pct("taken_pct"), pct("enemy_hp_player_pct"))
+    return (off, pct("exp_pct"), 0, pct("taken_pct"), pct("enemy_hp_player_pct"), encode_ultimate(rules))
+
+
+def encode_ultimate(rules):
+    """SOTN Ultimate's choices for its game (the mailbox's ultimate word, CoopLink.ultimate): the
+    bits of its choice byte the castle decides in the high byte, their values in the low one."""
+    rules = clean(rules)
+    bits = mask = 0
+    for key, *_, choices, decides in ULTIMATE:
+        bits |= dict((v, b) for v, _, b in choices)[rules[key]]
+        mask |= decides
+    return mask << 8 | bits
+
+
+def next_choice(rules, key, step):
+    """The next value of one of Ultimate's choices."""
+    choices = [c[0] for c in next(u for u in ULTIMATE if u[0] == key)[4]]
+    return choices[(choices.index(rules[key]) + (step or 1)) % len(choices)]
+
+
+def choice_name(rules, key):
+    return next(n for v, n, _ in next(u for u in ULTIMATE if u[0] == key)[4] if v == rules[key])
 
 
 def remapped(pad, rules):

@@ -93,6 +93,8 @@ def main():
         n = len([1 for _ in rules.GROUPS for _ in _[1]]) + 20
         screen("castle settings (new)", lambda m: castle_settings(m, LONG, r, lambda x: None, start=True, mode={"mode": "rush"}),
                frames=[()] + [("down",)] * n + [("back",)])
+        screen("castle settings (an SOTN Ultimate castle)", lambda m: castle_settings(m, LONG, dict(r), lambda x: None, start=True, ultimate=True),
+               frames=[()] + [("down",)] * (n + len(rules.ULTIMATE)) + [("right",), ("back",)])
         mode = {"mode": "story", "preset": None, "presets": [(None, library.PLAIN)] + [(g["id"], library.name(g)) for g in library.discs(presets)]}
         screen("castle settings (new, a preset chosen)", lambda m: castle_settings(m, LONG, dict(r), lambda x: None, start=True, mode=mode),
                frames=[(), ("down",), ("down",), ("right",), ("right",), ("back",)])

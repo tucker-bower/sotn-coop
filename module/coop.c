@@ -104,7 +104,7 @@ AT(expPct, 0x225BC);
 AT(dealtPct, 0x225BE);
 AT(takenPct, 0x225C0);
 AT(enemyHpPct, 0x225C2);
-AT(rulesPad2, 0x225C4);
+AT(ultimate, 0x225C4);
 AT(build, 0x225C6);
 AT(more, 0x225C8);
 #undef AT
@@ -246,10 +246,39 @@ static u32 PadDrivingPlayer(void) {
 // game isn't in play.
 u16 g_CoopStage;
 
+// SOTN Ultimate's Player Select, after name entry (its 2C048_mod_player_select.h: SEL's engine step
+// 0x13): co-op's world is Alucard's whoever plays (design/M8; the lobby picks the character), and
+// Ultimate's choices are the castle's (above), so the screen is passed through as Alucard: the
+// cursor can't leave him, the first entry, and Cross answers each row, the last starting the game.
+// This runs before the game's update, after the pads are read. g_CoopLink.build is read, not the
+// constant, so retail's module is laid out the same (the launcher ships one coop.map).
+#define ULT_PLAYER_SELECT_STEP 0x13
+#define ULT_PLAYER_SELECT_EVERY 8 // frames between Cross presses: each row's answer lands
+static void UltimatePlayerSelect(void) {
+    if (g_CoopLink.build != BUILD_ULTIMATE || g_GameState != Game_MainMenu ||
+        g_GameEngineStep != ULT_PLAYER_SELECT_STEP) {
+        return;
+    }
+    g_pads[0].tapped &= ~(PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN | PAD_TRIANGLE | PAD_START);
+    if (g_Timer % ULT_PLAYER_SELECT_EVERY == 0) {
+        g_pads[0].tapped |= PAD_CROSS;
+    }
+}
+
 static bool __attribute__((used)) UpdateHook(void) {
     s32 i;
 
     g_CoopLink.heartbeat++;
+    // SOTN Ultimate's choices the castle decides (link.h CoopLink.ultimate): its game reads them from
+    // g_Status.saveName[11] (its game_mod.h MOD_STATUS_FLAGS), which each player sets on its Player
+    // Select and the save keeps. Every frame, so a save or a new game can't bring back another
+    // choice. Built on retail too, where the host leaves it 0, so both builds lay out the same
+    // (the launcher ships one coop.map).
+    if (g_CoopLink.ultimate >> 8) {
+        u8 decides = g_CoopLink.ultimate >> 8;
+        g_Status.saveName[11] = (g_Status.saveName[11] & ~decides) | (g_CoopLink.ultimate & decides);
+    }
+    UltimatePlayerSelect();
     WidescreenFrame();
     if (g_GameState != Game_Play || g_GameEngineStep == Engine_Init) {
         g_CoopStage = g_StageId;

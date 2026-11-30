@@ -1,4 +1,4 @@
-"""Co-op on SOTN Ultimate's disc (design/ultimate-coop.md, D238): two real games, each on the
+"""Co-op on SOTN Ultimate's disc (design/ultimate-coop.md, D238): one game, or two real games, on the
 co-op Ultimate disc scripts/build_ultimate.py makes (module.ultimate_disc()). Its savestates are
 harness/savestates.py's, made on that disc (python harness/savestates.py <its .cue>)."""
 
@@ -6,7 +6,8 @@ import struct
 
 from bots import walker
 from link.mailbox import BUILD_ULTIMATE, STATUS_MAGIC, STATUS_PARTNER, STATUS_ULTIMATE_SHIFT
-from module import ultimate_disc
+from module import symbols, ultimate_disc
+from scenario import scenario
 from session import session_scenario
 
 ULT = (str(ultimate_disc()),) * 2
@@ -69,3 +70,117 @@ def sotn_ultimate_garden_together(run):
                only_authority=sorted(set(ea) - set(eb))[:8], only_guest=sorted(set(eb) - set(ea))[:8], entities=len(ea))
     run.expect(a.mailbox("partner_presence").room == b.mailbox("self_presence").room and
                b.mailbox("partner_presence").room == a.mailbox("self_presence").room, "each sees the other in the room")
+
+
+CHOICES = 0x80097B90 + STATUS_ULTIMATE_SHIFT + 11  # g_Status.saveName[11]: Ultimate's choice byte (MOD_STATUS_FLAGS)
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_choices_are_the_castles(run):
+    """Ultimate's dub, balance and boss looks are castle rules, the same in both games (launcher/rules.py
+    ULTIMATE): each game's choice byte takes the castle's bits, whatever its player picked on Player
+    Select, and keeps its own (Maria's version, 0x02 and 0x10)."""
+    a, b = run.s.a, run.s.b
+    a.write(CHOICES, 0x08 | 0x02, "<B")   # A picked the PS1 dub, and a PSP Maria
+    b.write(CHOICES, 0x40 | 0x01, "<B")   # B picked the PS1 balance and Saturn boss Richter
+    ultimate = 0x6D00 | 0x20 | 0x04  # rules.encode_ultimate: the Japanese dub and the PSP boss Maria (launcher_rules checks it)
+    for g in (a, b):
+        g.host("set_rules", (0, 0, 0, 0, 0, ultimate))
+    run.step(30)
+    got = [g.read(CHOICES, "<B") for g in (a, b)]
+    run.expect(got == [0x20 | 0x04 | 0x02, 0x20 | 0x04], "both games have the castle's Japanese dub, PSP boss Maria, "
+               "Saturn balance and boss Richter; A keeps its own PSP Maria", choices=[hex(x) for x in got])
+    b.write(CHOICES, 0x08, "<B")  # a save loaded with another
+    run.step(2)
+    run.expect(b.read(CHOICES, "<B") == 0x20 | 0x04, "a choice that comes back (a save) is the castle's again at once",
+               choice=hex(b.read(CHOICES, "<B")))
+
+
+OVERLAY_ROW = 192  # module/overlay_table.h's OverlayInfo
+HAND_COUNT = 0x80097964 + 0x26  # g_Status.equipHandCount[]: before saveName, where retail's is
+ITEM_ASTRAL_DAGGER = 0xA9 + 5   # game_mod.h: its new hand items are 169..175
+CASTLE_FLAG_ASTRAL_DAGGER = 816 + 1  # the Cursed Prison's find 1 (its e_collect.c HEART_DROP_CASTLE_FLAG 816)
+FLAG_GODSPEED, FLAG_FAMILIARS = 0x2F0, 0x2F1  # its README's castle flag bytes
+
+
+@scenario("entrance", disc=ULT[0])
+def sotn_ultimate_overlay_rows_are_its_own(run):
+    """The module's per-stage facts (overlay_table.c) are Ultimate's own on its disc: it rebuilt most
+    stages, so retail's addresses are wrong there, and it has stages of its own. In a stage it moved
+    (the entrance, the Marble Gallery) and in two of its own areas, the stage's row has the helpers'
+    real first instructions, which the module checks before patching them (enemies that target the
+    partner), and a BSS range in the overlay (what a shared room copies)."""
+    from savestates import warp
+    e = run.emu
+    table = symbols(ULT[0])["g_Overlays"]
+    for name, stage in (("the entrance", None), ("the Marble Gallery", 0x00), ("the Underground Garden", 0x11),
+                        ("the Cursed Prison", 0x10)):
+        if stage is not None:
+            warp(e, stage)
+        stage = e.read("g_StageId")
+        at = table
+        while e.read(at, "<i") not in (stage, -1):
+            at += OVERLAY_ROW
+        run.expect(e.read(at, "<i") == stage, f"{name} has a row", stage=hex(stage))
+        bss, size = e.read(at + 4), e.read(at + 8)
+        helpers = [(e.read(at + 12 + 8 * k), e.read(at + 16 + 8 * k)) for k in range(3)]
+        real = [e.read(addr) for addr, _ in helpers]
+        run.expect(real == [w for _, w in helpers], f"{name}: the helpers are where its row says",
+                   row=[f"{a:#x}:{w:#010x}" for a, w in helpers], ram=[f"{w:#010x}" for w in real])
+        run.expect(0x80180000 < bss and 0 < size < 0x10000 and all(bss > a for a, _ in helpers),
+                   f"{name}: its BSS is after its code", bss=hex(bss), size=hex(size))
+
+
+@session_scenario(starts=("prs", "prs"), discs=ULT)
+def sotn_ultimate_finds_are_shared(run):
+    """Ultimate's own finds are shared as retail's are (collectibles.c's Ultimate entries): A takes the
+    Cursed Prison's Astral Dagger, one of its new hand items (a combined drop id past the body items),
+    and B gets one too. The God Speed Shoes A finds are found, and on, for B (relic 30, kept in castle
+    flag 0x2F0); A's Sprite and Nose Devil stats (0x2F1 on) stay A's."""
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    before = b.read(HAND_COUNT + ITEM_ASTRAL_DAGGER, "<B")
+    byte, bit = 0x100 + CASTLE_FLAG_ASTRAL_DAGGER // 8, CASTLE_FLAG_ASTRAL_DAGGER % 8
+    a.write("g_CastleFlags", a.read("g_CastleFlags", "<B", byte) | 1 << bit, "<B", byte)
+    a.write("g_CastleFlags", 0x01, "<B", FLAG_GODSPEED)   # found (RELIC_FLAG_FOUND)
+    a.write("g_CastleFlags", 0x55, "<B", FLAG_FAMILIARS)  # the Sprite's experience
+    run.step(90)
+    got = b.read(HAND_COUNT + ITEM_ASTRAL_DAGGER, "<B")
+    run.expect(got == before + 1, "B gets an Astral Dagger of its own", before=before, after=got)
+    run.expect(b.read("g_CastleFlags", "<B", FLAG_GODSPEED) == 0x03, "B has the God Speed Shoes, switched on",
+               shoes=hex(b.read("g_CastleFlags", "<B", FLAG_GODSPEED)))
+    run.expect(b.read("g_CastleFlags", "<B", FLAG_FAMILIARS) == 0, "A's familiar stats stay A's",
+               b_has=hex(b.read("g_CastleFlags", "<B", FLAG_FAMILIARS)))
+    b.write("g_CastleFlags", 0x01, "<B", FLAG_GODSPEED)  # B switches them off
+    run.step(60)
+    run.expect(a.read("g_CastleFlags", "<B", FLAG_GODSPEED) == 0x01 and b.read("g_CastleFlags", "<B", FLAG_GODSPEED) == 0x01,
+               "switching them off is B's own: A's stay as A left them")
+
+
+PLAYER_ALUCARD, GAME_MAIN_MENU, GAME_PROLOGUE = 0, 8, 5  # g_PlayableCharacter; g_GameState: name entry, the opening video
+
+
+@scenario(None, disc=ULT[0])
+def sotn_ultimate_player_select_is_alucards(run):
+    """A new game on Ultimate's disc goes through its Player Select by itself, as Alucard (coop.c's
+    UltimatePlayerSelect): co-op's world is Alucard's whoever plays, and the castle makes Ultimate's
+    choices. The player here presses only Right, which would pick Richter, and the game still starts
+    the prologue with Alucard's world."""
+    e = run.emu
+    for _ in range(6000):
+        if e.read("g_GameState") == 1:  # the title
+            break
+        run.step(1)
+    for frames, pad in ((600, ""), (2, "start"), (360, ""), (2, "cross"), (300, ""), (2, "cross"), (120, ""),
+                        (2, "cross"), (20, ""), (2, "start")):  # launcher/app.py NEW_GAME_INPUTS
+        run.step(frames, p1=pad)
+    seen = False
+    for i in range(1200):
+        seen |= e.read("g_GameState") == GAME_MAIN_MENU and e.read("g_GameEngineStep") == 0x13
+        if e.read("g_GameState") == GAME_PROLOGUE:
+            break
+        run.step(1, p1="right" if i % 20 < 2 else "")
+    run.expect(seen, "Ultimate's Player Select came up")
+    run.expect(e.read("g_GameState") == GAME_PROLOGUE, "and the game started by itself", state=e.read("g_GameState"))
+    run.expect(e.read("g_PlayableCharacter") == PLAYER_ALUCARD, "with Alucard's world",
+               character=e.read("g_PlayableCharacter"))
