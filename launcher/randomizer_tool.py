@@ -101,16 +101,25 @@ def tree_hash(z):
     return h.hexdigest()
 
 
+def get_node(progress=None, opener=None):
+    """Downloads and checks Node, unless there's one (also SOTN Ultimate's builder's: ultimate.py)."""
+    folder().mkdir(parents=True, exist_ok=True)
+    if not _node():
+        if sys.platform not in NODE:
+            raise OSError("this needs Node.js 18 or later: install it (nodejs.org)")
+        url, want = NODE[sys.platform]
+        data = _get(url, progress, opener)
+        if hashlib.sha256(data).hexdigest() != want:
+            raise OSError("Node.js didn't download as published (its checksum differs)")
+        zipfile.ZipFile(io.BytesIO(data)).extractall(folder())
+    return _node()
+
+
 def fetch(progress=None, opener=None):
     """Downloads and checks Node (unless there's one) and the randomizer, and installs its packages."""
     folder().mkdir(parents=True, exist_ok=True)
     try:
-        if not _node():
-            url, want = NODE[sys.platform]
-            data = _get(url, progress, opener)
-            if hashlib.sha256(data).hexdigest() != want:
-                raise OSError("Node.js didn't download as published (its checksum differs)")
-            zipfile.ZipFile(io.BytesIO(data)).extractall(folder())
+        get_node(progress, opener)
         if not (_randomizer_dir() / "randomize").exists():
             z = zipfile.ZipFile(io.BytesIO(_get(RANDOMIZER[0], progress, opener)))
             if tree_hash(z) != RANDOMIZER[1]:

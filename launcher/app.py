@@ -824,7 +824,8 @@ class Launcher:
         hacks = modded.hacks()
         presets = library.rando_presets()
         rolls = randomizer_tool.available()
-        state = {"preset": None, "seed": "", "file": None, "hacks": set(), "ass": False, "patch": None, "said": ""}
+        state = {"preset": None, "seed": "", "file": None, "hacks": set(), "ass": False, "patch": None, "said": "",
+                 "ultimate": False}
 
         def take(path):
             """A dropped or chosen file: a randomizer seed file or disc, ASS, or another patch."""
@@ -850,8 +851,15 @@ class Launcher:
             return "Surprise me" if pid == randomizer_tool.SURPRISE else presets.get(pid, {}).get("name", pid)
 
         def rows():
+            import ultimate
             out = [{"kind": "action", "key": "build", "label": "Build this mod preset", "value": "",
-                    "hint": "Name it, then it's built (about a minute)."},
+                    "hint": "Name it, then it's built (about a minute)." if not state["ultimate"] else
+                            "Name it, then it's built (about 10 minutes)."},
+                   {"kind": "head", "key": None, "label": "SOTN Ultimate"},
+                   {"kind": "switch", "key": "ultimate", "label": f"v{ultimate.PIN['version']} (by belaLugosiIsDead)",
+                    "value": state["ultimate"],
+                    "hint": "The Saturn's areas, items and Marias, and the PSP dub. Made from your PS1, Saturn and "
+                            "PSP discs. Not with other mods."},
                    {"kind": "head", "key": None, "label": "Alternate Scarlet Symphony"},
                    {"kind": "switch", "key": "ass", "label": "-Final- (by pddmergilla)", "value": state["ass"],
                     "hint": "A remix of the whole game. Downloads 5 MB. Not with hacks."},
@@ -884,6 +892,12 @@ class Launcher:
                 (state["hacks"].add if on else state["hacks"].discard)(hid)
             elif key == "ass":
                 state["ass"] = not state["ass"] if step == 0 else step > 0
+            elif key == "ultimate":
+                state["ultimate"] = not state["ultimate"] if step == 0 else step > 0
+                if state["ultimate"]:
+                    import ultimate
+                    need = ultimate.missing(self.settings.get("saturn_disc"), self.settings.get("dxc_iso"))
+                    state["said"] = ("First add " + " and ".join(need) + " under Options › Game files.") if need else ""
 
         def choose_preset():
             items = [(None, "Off", "No randomizer.")] + [(randomizer_tool.SURPRISE, "Surprise me", "A random preset.")] + \
@@ -937,8 +951,12 @@ class Launcher:
                     except (patcher.DiscError, OSError) as e:
                         state["said"] = str(e)
             elif key == "build":
-                if not (state["preset"] or state["file"] or state["hacks"] or state["ass"] or state["patch"]):
-                    state["said"] = "Choose a mod first: a randomized castle, a hack, Alternate Scarlet Symphony or a patch."
+                others = state["preset"] or state["file"] or state["hacks"] or state["ass"] or state["patch"]
+                if not (others or state["ultimate"]):
+                    state["said"] = "Choose a mod first: SOTN Ultimate, a randomized castle, a hack, Alternate Scarlet Symphony or a patch."
+                    continue
+                if state["ultimate"] and others:
+                    state["said"] = "SOTN Ultimate rebuilds the whole game, so it can't be combined with other mods yet."
                     continue
                 said = self.build_preset(state, retail_t1, presets)
                 if said is None:
@@ -966,15 +984,28 @@ class Launcher:
         except (OSError, patcher.DiscError) as e:
             return str(e)
         mods = ([state["file"]] if state["file"] else []) + ([{"kind": "ass"}] if state["ass"] else []) + \
-               ([state["patch"]] if state["patch"] else []) + ([{"kind": "hacks", "ids": sorted(state["hacks"])}] if state["hacks"] else [])
+               ([state["patch"]] if state["patch"] else []) + ([{"kind": "hacks", "ids": sorted(state["hacks"])}] if state["hacks"] else []) + \
+               ([library.ultimate_mod()] if state.get("ultimate") else [])
+        if state.get("ultimate"):
+            import ultimate
+            need = ultimate.missing(self.settings.get("saturn_disc"), self.settings.get("dxc_iso"))
+            if need:
+                return "First add " + " and ".join(need) + " under Options › Game files."
+            if not ultimate.patch_path().exists():
+                return "This version of the launcher has no SOTN Ultimate patch."
         name = self.ask_text("Name your mod preset", library.describe({"mods": mods}), initial=library.name({"mods": mods}), limit=24)
         if name is None:
             return "Not built: it needs a name."
         g = library.add(self.settings, mods, name.strip() or None)
         try:
-            self.ui_wait("Building modded disc", library.name(g), lambda progress: library.build(
-                self.settings, g, self.settings["disc_source"], self.settings["disc"], self.coop_patch_crc(), progress))
-        except (patcher.DiscError, OSError) as e:
+            if library.is_ultimate(g):
+                self.ui_wait("Making SOTN Ultimate", "The first time, Ultimate's builder and Node.js download. "
+                             "Then about 10 minutes.", lambda progress: library.build(
+                                 self.settings, g, self.settings["disc_source"], self.settings["disc"], self.coop_patch_crc(), progress))
+            else:
+                self.ui_wait("Building modded disc", library.name(g), lambda progress: library.build(
+                    self.settings, g, self.settings["disc_source"], self.settings["disc"], self.coop_patch_crc(), progress))
+        except (patcher.DiscError, OSError, __import__("ultimate").UltimateError) as e:
             library.remove(self.settings, g["id"], keep_files=True)
             save_settings(self.settings)
             return str(e)

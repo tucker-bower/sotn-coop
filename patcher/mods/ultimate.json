@@ -1,0 +1,24 @@
+{
+ "about": "The one SOTN Ultimate release co-op is built for (design/ultimate-coop.md, D238). scripts/build_ultimate.py builds it; the launcher's SOTN Ultimate preset fetches these exact files.",
+ "version": "1.5",
+ "repo": "https://github.com/renanbianchi/sotn-ultimate",
+ "tag": "v1.5",
+ "commit": "5c5173b03005612b0b0faa242b5074d432d53346",
+ "builder": {
+  "url": "https://github.com/renanbianchi/sotn-ultimate/releases/download/v1.5/builder.html",
+  "size": 12343455,
+  "sha256": "22e3cc7b0ff88a92fca05b86df99c50de7b03a8763dbddd479c1a9a0683e029a"
+ },
+ "disc": {
+  "name": "SOTN Ultimate (PS1 Version) v1.5",
+  "size": 715485456,
+  "md5": "bff57a70f92e84b0812b57a85450c35c"
+ },
+ "node": {
+  "about": "On a PC the launcher uses the randomizer's Node (launcher/randomizer_tool.py). On Android, nodejs-mobile:",
+  "version": "18.20.4",
+  "url": "https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip",
+  "sha256": "bd7321eaa1a7602fbe0bb87302df2d79d87835cf4363fbdd17c350dbb485c2af",
+  "member": "bin/{abi}/libnode.so"
+ }
+}
