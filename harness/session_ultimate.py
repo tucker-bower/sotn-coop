@@ -336,3 +336,64 @@ def sotn_ultimate_skeleton_leader_together(run):
     run.expect(hps and max(hps) == 2 * SKELETON_LEADER_HP, "his HP is doubled for the two of them", hp=hps)
     run.expect(wait_pulled(run, b, a, 1200) is not None, "B is pulled into the boss room",
                a=a.mailbox("self_presence").room, b=b.mailbox("self_presence").room)
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_psp_dub_scene_together(run):
+    """Ultimate's PSP dub (#52, #400): with the castle's dub the PSP's (its default), A meets Maria in
+    the Alchemy Laboratory, a voiced scene; B, at the entrance, is pulled in, and both play it once
+    and end it together, as on retail (scene_maria_alchemy_lab)."""
+    from coop_env import TOOLS
+    from session_m12 import STAGE_IDS, arrive_in, scene_room, scene_together
+    a, b = run.s.a, run.s.b
+    for g in (a, b):
+        g.host("set_rules", (0, 0, 0, 0, 0, 0x6D00))  # rules.encode_ultimate's defaults: the PSP dub
+        g.write("g_CastleFlags", 0, "<B", 0x85)  # MET_MARIA_IN_NZ0: not seen yet
+    run.step(30)
+    dubs = [g.read(CHOICES, "<B") & 0x28 for g in (a, b)]
+    run.expect(dubs == [0, 0], "both games have the PSP dub", dubs=dubs)
+    flags0 = [g.read_bytes("g_CastleFlags", 0x300) for g in (a, b)]
+    room, cell = scene_room("nz0", 15, TOOLS["out"].parent / "ultimate" / "src")
+    arrive_in(run, a, STAGE_IDS["nz0"], room, cell, 128 - 72, 128)
+    scene_together(run, "right", 1800, flags0)
+
+
+PRS_SWITCH, WRP_UNLOCKS = 0xF9, 0xD0  # Ultimate's MOD_PRS_SWITCH_FLAG; castle_flags.h (bit 5: its sixth warp room)
+
+
+@session_scenario(starts=("prs", "entrance"), discs=ULT)
+def sotn_ultimate_prison_switch_and_warp_shared(run):
+    """#400: the Cursed Prison's switch (castle flag 0xF9, unused on retail) and the sixth warp room
+    (WRP_UNLOCKS bit 5, next to the Garden) are shared like any castle flag: A sets them, and B, in
+    the Castle Entrance, has them."""
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    a.write("g_CastleFlags", 1, "<B", PRS_SWITCH)
+    a.write("g_CastleFlags", a.read("g_CastleFlags", "<B", WRP_UNLOCKS) | 0x20, "<B", WRP_UNLOCKS)
+    run.step(120)
+    got = b.read("g_CastleFlags", "<B", PRS_SWITCH), b.read("g_CastleFlags", "<B", WRP_UNLOCKS) & 0x20
+    run.expect(got == (1, 0x20), "B has the Prison switch on and the sixth warp room open",
+               switch=got[0], warp=hex(got[1]))
+
+
+@session_scenario(starts=("gdn", "gdn"), discs=ULT)
+def sotn_ultimate_hell_garden_together(run):
+    """#400: the reverse castle's own areas (MOD_STAGE_RGDN 0x31, the Hell Garden) are shared as the
+    Underground Garden is: both arrive in one of its rooms, one game is the authority and the other
+    its guest with the authority's enemies, and each sees the other there."""
+    from session_progress import arrive
+    from session_shared import ROLE_AUTHORITY, ROLE_GUEST, roles, stage_entities
+    a, b = run.s.a, run.s.b
+    for g, x in ((a, 100), (b, 160)):
+        arrive(run, g, 0x31, 3 * 8, x, 128)  # its room 3, (43,19) to (46,19): room ids are byte offsets
+    run.step(120)
+    run.expect(a.read("g_StageId") == b.read("g_StageId") == 0x31, "both games are in the Hell Garden",
+               stages=(a.read("g_StageId"), b.read("g_StageId")))
+    run.expect(sorted(roles(run)) == sorted((ROLE_AUTHORITY, ROLE_GUEST)), "one is the room's authority, the other its guest",
+               roles=roles(run))
+    ea, eb = stage_entities(a), stage_entities(b)
+    if roles(run)[0] == ROLE_GUEST:
+        ea, eb = eb, ea
+    run.expect(set(eb) == set(ea), "the guest's world has exactly the authority's stage entities",
+               only_authority=sorted(set(ea) - set(eb))[:8], only_guest=sorted(set(eb) - set(ea))[:8], entities=len(ea))
+    run.expect(a.mailbox("partner_presence").room == b.mailbox("self_presence").room, "each sees the other in the room")

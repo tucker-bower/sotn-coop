@@ -1025,3 +1025,32 @@ def relic_move_news_maria(run):
     from coop_env import TOOLS
     e.screenshot(str(TOOLS["out"] / "relic_move_news_maria" / "blade-dash.png"))
     run.expect(shown_message(e) == "Blade dash unlocked", "Skill of Wolf: Blade dash unlocked", shown=shown_message(e))
+
+
+HEARTS, SUBWEAPON_ID = 0x80097BA8, 0x80097BFC  # g_Status.hearts, .subWeapon
+DAGGER = 1
+
+
+def daggers_thrown(run, mb, character, frames=180, every=4, subweapon=DAGGER):
+    """How many sub-weapons (a heart each) this character throws in `frames`, Up held and Square
+    tapped every `every`."""
+    e = run.emu
+    reload_as(run, mb, character)
+    run.step(30)
+    e.write(SUBWEAPON_ID, subweapon)
+    e.write(HEARTS, 99, "<i")
+    run.step(2)
+    for i in range(frames):
+        run.step(1, p1="up+square" if i % every == 0 else "up")
+    run.step(60)
+    return 99 - e.read(HEARTS, "<i")  # a dagger costs a heart, for each of them
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def subweapon_rate_richter(run):
+    """#300: Co-op Richter throws sub-weapons about as fast as Alucard. Alucard throws on each tap
+    without leaving his walk or jump, up to the sub-weapon's chain limit; Richter's throw held him for
+    its whole animation (33 frames) before the next one: 5 daggers to Alucard's 9 in 3 s."""
+    mb = mailbox(run)
+    got = {"Alucard": daggers_thrown(run, mb, CHAR_ALUCARD), "Richter": daggers_thrown(run, mb, CHAR_RICHTER)}
+    run.expect(got["Richter"] * 10 >= got["Alucard"] * 8, "Richter throws at least 80% as many daggers as Alucard", **got)

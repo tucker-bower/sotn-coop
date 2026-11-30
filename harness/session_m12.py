@@ -104,12 +104,12 @@ ROOM_SCENES = {
 }
 
 
-def scene_room(stage, layout):
+def scene_room(stage, layout, root=DECOMP):
     """(room id: its offset in the stage's room table, its map cell) of the room using this entity
-    layout."""
+    layout (root: the tree whose stages these are; SOTN Ultimate's rebuilt some)."""
     import json
-    lists = json.loads((DECOMP / "assets" / "st" / stage / "entity_layouts.json").read_text())["indices"]
-    rooms = json.loads((DECOMP / "assets" / "st" / stage / "rooms.json").read_text())
+    lists = json.loads((root / "assets" / "st" / stage / "entity_layouts.json").read_text())["indices"]
+    rooms = json.loads((root / "assets" / "st" / stage / "rooms.json").read_text())
     for i, r in enumerate(rooms):  # a room's entityLayoutId picks an entity list through "indices"
         if lists[r["entityLayoutId"]] == layout:
             return i * 8, (r["left"], r["top"])
