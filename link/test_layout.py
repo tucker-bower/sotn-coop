@@ -77,12 +77,15 @@ def main():
     sizes = {n: int(v, 0) for n, v in re.findall(r"^\} (\w+); // size = (0x[0-9A-Fa-f]+|\d+)", h, re.M)}
     for name, size in SIZES.items():
         check(sizes.get(name) == size, f"link.h's {name} is {sizes.get(name, 0):#x} bytes, the host's is {size:#x}")
-    check((mb.STATUS_RANGES[0], mb.STATUS_RANGES[1]) == ((defines["STATUS_A"], defines["STATUS_A_SIZE"]),
-                                                         (defines["STATUS_B"], defines["STATUS_B_SIZE"])),
+    check((mb.STATUS_RANGES[0], mb.STATUS_RANGES[1]) == ((defines["STATUS_A_RETAIL"], defines["STATUS_A_SIZE"]),
+                                                         (defines["STATUS_B_RETAIL"], defines["STATUS_B_SIZE"])),
           "mailbox.STATUS_RANGES aren't link.h's STATUS_A and STATUS_B")
+    check(mb.status_ranges(mb.BUILD_ULTIMATE)[0][0] == defines["STATUS_A_RETAIL"] + defines["STATUS_ULTIMATE_SHIFT"]
+          and mb.BUILD_ULTIMATE == defines["BUILD_ULTIMATE"], "mailbox's Ultimate status ranges aren't link.h's")
     check(transport.PRESENCE_SIZE == mb.Presence.SIZE, "transport.PRESENCE_SIZE isn't the presence's size")
     check(transport.MAX_SNAP_RAW == mb.SNAP_MAX == defines["SNAP_MAX"], "SNAP_MAX differs between link.h, mailbox.py and transport.py")
-    check(mb._RULES.size == offsets["rulesPad"] + 2 - offsets["rulesOff"], "mailbox._RULES isn't the size of link.h's rules")
+    check(mb._RULES.size == offsets["build"] - offsets["rulesOff"] and mb.BUILD == offsets["build"],
+          "mailbox._RULES isn't the size of link.h's rules, up to the game's build")
     check(mb._HEADER.size == offsets["self"], "mailbox._HEADER isn't what comes before the presence")
     print(f"ok   {len(SIZES)} record sizes match")
 

@@ -5,7 +5,7 @@
 #ifndef LINK_H
 #define LINK_H
 
-#define COOP_LINK_VERSION 17
+#define COOP_LINK_VERSION 18
 
 #define PRESENCE_IN_PLAY 1 // in a stage, in control (not title, loading, or game over)
 #define PRESENCE_SPRITE 2  // the body sprite is drawable this frame
@@ -100,10 +100,24 @@ typedef struct {
 // partner's game and writes it here, magic last, when it changes.
 #define STATUS_PARTNER_ADDR 0x80730000
 #define STATUS_MAGIC 0x53544154 // 'STAT'
-#define STATUS_A 0x80097B9C     // g_Status.spellsLearnt (a spell only casts if it's learnt), then hp
+#define STATUS_A_RETAIL 0x80097B9C // g_Status.spellsLearnt (a spell only casts if it's learnt), then hp
 #define STATUS_A_SIZE 0x4C
-#define STATUS_B 0x80097BFC     // g_Status.subWeapon
+#define STATUS_B_RETAIL 0x80097BFC // g_Status.subWeapon
 #define STATUS_B_SIZE 0x34
+// SOTN Ultimate (design/ultimate-coop.md): g_Status keeps 176 hand items and 93 body items (169
+// and 90 on retail), counts and orders both, so everything from saveName on is 0x14 later.
+// COOP_ULTIMATE: the module is built in Ultimate's tree (Makefile); CoopLink.build tells the host.
+#define STATUS_ULTIMATE_SHIFT 0x14
+#ifdef COOP_ULTIMATE
+#define STATUS_A (STATUS_A_RETAIL + STATUS_ULTIMATE_SHIFT)
+#define STATUS_B (STATUS_B_RETAIL + STATUS_ULTIMATE_SHIFT)
+#define COOP_BUILD BUILD_ULTIMATE
+#else
+#define STATUS_A STATUS_A_RETAIL
+#define STATUS_B STATUS_B_RETAIL
+#define COOP_BUILD 0
+#endif
+#define BUILD_ULTIMATE 1 // CoopLink.build: SOTN Ultimate's game (its g_Status layout)
 typedef struct {
     /* 0x00 */ u32 magic; // STATUS_MAGIC once written
     /* 0x04 */ u8 a[STATUS_A_SIZE];
@@ -351,7 +365,7 @@ typedef struct {
     /* 0x225C0 */ u16 takenPct;     // damage the player takes, after defense, % (0: 100)
     /* 0x225C2 */ u16 enemyHpPct;   // enemies' HP for one player, % (0: 100); more players multiply it (#316)
     /* 0x225C4 */ u16 rulesPad2;
-    /* 0x225C6 */ u16 rulesPad;
+    /* 0x225C6 */ u16 build;        // game's own, from the start: BUILD_* (the game it's built into)
     /* 0x225C8 */ CoopPartnerIn more[COOP_PARTNERS - 1]; // host writes: partners 1 and 2 (M17)
 } CoopLink; // size = 0x23788
 

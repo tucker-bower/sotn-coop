@@ -51,7 +51,7 @@ __asm__(".section .coop-table, \"ax\"\n"
         ".globl g_CoopPartnerVram\ng_CoopPartnerVram: .word 0x200\n" // M17: the partner body's VRAM bank, for its build (partner.c)
         ".set pop\n.previous");
 
-CoopLink g_CoopLink = {COOP_MAGIC, COOP_LINK_VERSION};
+CoopLink g_CoopLink = {COOP_MAGIC, COOP_LINK_VERSION, .build = COOP_BUILD};
 
 // The mailbox's layout is a contract with the host, which reads and writes it by offset
 // (link/mailbox.py), and with every savestate and F9 report. A field added or resized in link.h
@@ -105,9 +105,14 @@ AT(dealtPct, 0x225BE);
 AT(takenPct, 0x225C0);
 AT(enemyHpPct, 0x225C2);
 AT(rulesPad2, 0x225C4);
-AT(rulesPad, 0x225C6);
+AT(build, 0x225C6);
 AT(more, 0x225C8);
 #undef AT
+// The partner's status ranges are where this game's g_Status keeps them (retail, or Ultimate's)
+_Static_assert(__builtin_offsetof(PlayerStatus, spellsLearnt) == STATUS_A - 0x80097964 &&
+                   __builtin_offsetof(PlayerStatus, subWeapon) == STATUS_B - 0x80097964 &&
+                   __builtin_offsetof(PlayerStatus, D_80097BF8) == STATUS_B - 4 - 0x80097964,
+               "link.h's STATUS_A and STATUS_B aren't this game's g_Status (COOP_ULTIMATE?)");
 _Static_assert(sizeof(CoopLink) == 0x23788 && sizeof(CoopPartnerIn) == 0x8E0, "CoopLink changed size");
 _Static_assert(sizeof(CoopPresence) == 0x2C && sizeof(CoopEvent) == 8 && sizeof(CoopRing) == 0x808 &&
                    sizeof(CoopCommand) == 0x10 && sizeof(CoopSprite) == 0x14 && sizeof(CoopHit) == 0xC,

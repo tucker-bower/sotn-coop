@@ -224,7 +224,10 @@ def setup():
         run("ninja", "-k", "0", env=env, check=False, quiet=True, stderr=subprocess.DEVNULL)
     finally:
         game_h.write_text(text)
-    drop_empty_objects()
+    # Its objects are the plain game's: NO_MOD_ULTIMATE was in game.h, not on the command line, so
+    # ninja wouldn't remake them for Ultimate's build. Only the stage maps were wanted
+    for o in (TREE / "build/us").rglob("*.c.o"):
+        o.unlink()
     log("Ultimate's own build: the release disc, and its DRA map")
     plain = big_folder() / f"sotn_ultimate_v{PIN['version']}.bin"
     if not ultimate_build(coop=False, out=plain, check=False):
@@ -243,15 +246,6 @@ def setup():
     done.write_text(PIN["commit"] + "\n")
 
 
-def drop_empty_objects():
-    """Objects with no symbols come from a failed compile, and ninja won't remake them."""
-    nm = shutil.which("mipsel-linux-gnu-nm") or "nm"
-    for o in (TREE / "build/us").rglob("*.o"):
-        r = subprocess.run([nm, str(o)], capture_output=True, text=True)
-        if r.returncode == 0 and not r.stdout.strip():
-            o.unlink()
-
-
 def venv_env():
     v = TREE / ".venv"
     return {"VIRTUAL_ENV": str(v), "VIRTUAL_PYTHON": str(v / "bin/python"),
@@ -265,7 +259,10 @@ def ultimate_build(coop, out, check=True):
     for o in (TREE / "build/us/src/dra").glob("*.o"):
         o.unlink()  # DRA's objects depend on coop_api.h through a link, which ninja doesn't always see change
     r = run("bash", "mods/sotn-ultimate/tools/build_disc.sh", env=env, check=False, capture_output=True, text=True)
-    (TREE.parent / f"build_disc{'-coop' if coop else ''}.log").write_text(r.stdout + r.stderr)
+    log_file = TREE.parent / f"build_disc{'-coop' if coop else ''}.log"
+    if log_file.exists():
+        log_file.replace(log_file.with_suffix(".log.1"))  # the attempt before, kept
+    log_file.write_text(r.stdout + r.stderr)
     if r.returncode and check:
         sys.exit(f"Ultimate's build_disc.sh failed:\n{(r.stdout + r.stderr)[-3000:]}")
     return r.returncode == 0
@@ -285,6 +282,7 @@ def coop_build(out):
     log("the module and our Richters")
     run("make", "-s", "-C", "mods/co-op/module", f"ROOT={TREE}", env=venv_env())
     run("make", "-s", "-C", "mods/co-op/characters/richter-ps1", f"ROOT={TREE}", env=venv_env(), quiet=True)
+    same_symbols(TREE / "build/coop/coop.map", DECOMP / "build/coop/coop.map")
     us = TREE / "build/us"
     boot = (TREE / "build/coop/boot.bin").read_bytes()
     for f, src in (("COOP.BIN", "build/coop/COOP.BIN"), ("COOPRIC.BIN", "build/coop/ric/COOPRIC.BIN"),
@@ -328,6 +326,23 @@ def coop_build(out):
     shutil.move(TREE / "build/sotn.us.bin", out)
     out.with_suffix(".cue").write_text(f'FILE "{out.name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
     shutil.copy2(TREE / "build/coop/coop.map", out.with_suffix(".coop.map"))  # the harness reads the module's symbols
+
+
+# The module symbols the shipped launcher reads from the one coop.map it ships (retail's): on
+# co-op Ultimate they must be where they are on retail
+LAUNCHER_SYMBOLS = ("g_CoopLink", "g_CoopBodyOff", "g_CoopRichterState", "g_Collectibles")
+
+
+def same_symbols(ours, retail):
+    def read(path):
+        return {m[2]: m[1] for m in re.finditer(r"^\s+(0x[0-9a-f]{8})\s+(\w+)$", Path(path).read_text(), re.M)}
+    if not Path(retail).exists():
+        sys.exit(f"{retail} is missing: build the retail co-op disc first (scripts/build_disc.sh)")
+    a, b = read(ours), read(retail)
+    off = [f"{s}: {a.get(s)} here, {b.get(s)} on retail" for s in LAUNCHER_SYMBOLS if a.get(s) != b.get(s)]
+    if off:
+        sys.exit("The module's symbols the launcher reads aren't where retail's are (it ships one coop.map):\n  " +
+                 "\n  ".join(off) + "\nBuild both from the same module source.")
 
 
 # --- 4. the Ultimate disc players have

@@ -45,7 +45,18 @@ def new_game(e):
     e.step(2, "cross"); e.step(20)    # type "A"
     e.step(2, "start")                # decide
     # Some mods (Alternate Scarlet Symphony) skip the opening video and the prologue
-    wait_until(e, lambda: e.read("g_GameState") in (GAME_VIDEO, GAME_PROLOGUE_END), 600, "opening video")
+    started = lambda: e.read("g_GameState") in (GAME_VIDEO, GAME_PROLOGUE_END)  # noqa: E731
+    for _ in range(600):
+        if started():
+            break
+        e.step(1)
+    else:  # SOTN Ultimate's Player Select after name entry (design/ultimate-coop.md): its defaults, Alucard
+        for _ in range(16):
+            if started():
+                break
+            e.step(2, "cross")
+            e.step(90)
+    wait_until(e, started, 600, "opening video")
     if e.read("g_GameState") == GAME_VIDEO:
         wait_until(e, lambda: e.read("g_GameState") == GAME_PLAY, 9000, "prologue gameplay")
         e.step(600)

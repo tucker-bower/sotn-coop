@@ -1,4 +1,4 @@
-# The co-op link protocol (wire version 15, mailbox version 17)
+# The co-op link protocol (wire version 15, mailbox version 18)
 
 This is everything a **host** needs, so another one can be written without reading our Python: an Android host in Kotlin or C++, or a C++ host inside an emulator.
 - **The reference implementation:** `link/host.py`, `link/transport.py` and `link/mailbox.py`.
@@ -140,7 +140,8 @@ Hosts don't interpret events: they move them between rings.
 | 0x3438 | `snapOutSeq`, `snapOutSize`, `snapOut` (0xF000) | game |
 | 0x12440 | `snapInSeq`, `snapInSize`, `snapIn` (0xF000) | host |
 | 0x21448 | `control`: bit 0 mute music, bit 1 no boss aggro, bits 8–15 the aggro chance, bits 16–23 the partner's volume, bit 24 PvP, bit 25 hold (an app box is up: the game holds still and reads as paused) | launcher |
-| 0x225B8 | `rulesOff` (`RULE_*`, `OPT_NO_*` bits), then u16 `expPct`, `dealtPct`, `takenPct`, `enemyHpPct`, `enemyHpSoloPct`, pad: the castle's rules, all zero by default | host, every frame |
+| 0x225B8 | `rulesOff` (`RULE_*`, `OPT_NO_*` bits), then u16 `expPct`, `dealtPct`, `takenPct`, `enemyHpPct`, pad: the castle's rules, all zero by default | host, every frame |
+| 0x225C6 | u16 `build`: the game the module is built into, `BUILD_ULTIMATE` (1) for SOTN Ultimate, whose `g_Status` from `saveName` on is 0x14 later: the host reads the player's status there (design/ultimate-coop.md) | game |
 | 0x225C8 | `more[2]`: partners 1 and 2 (M17), each a `CoopPartnerIn` (0x8E0): presence, age, pad, sprites, primitives, hits, as partner 0's fields. Their weapon, familiar and status copies are at link.h's `WEAPON_MORE_ADDR`, `FAMILIAR_MORE_ADDR` and `STATUS_MORE_ADDR` | host |
 | 0x2144C | `character`: the CHAR_* this game's player plays, from its next load (M8) | launcher |
 | 0x21450 | `options`: OPT_* bits, the player's own settings (1 one-button moves, 2 the partner's body; bits 8–23 the spell on each right-stick direction) | launcher |
