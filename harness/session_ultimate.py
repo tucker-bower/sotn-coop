@@ -47,3 +47,25 @@ def sotn_ultimate_partners_link(run):
         run.step(1, p1=("", bot(b.snapshot(), i)))
     x1 = a.mailbox("partner_presence").x
     run.expect(x1 != x0, "and A sees B walk", x0=x0, x1=x1)
+
+
+@session_scenario(starts=("gdn", "gdn"), discs=ULT)
+def sotn_ultimate_garden_together(run):
+    """Both players in one of Ultimate's own areas, the Underground Garden (MOD_STAGE_GDN 0x11): the
+    room is shared as in the retail castle (one game the authority, the other its guest, with the
+    authority's enemies), and each sees the other there."""
+    from session_shared import ROLE_AUTHORITY, ROLE_GUEST, roles, stage_entities
+    a, b = run.s.a, run.s.b
+    run.step(180)
+    run.expect(a.read("g_StageId") == b.read("g_StageId") == 0x11, "both games are in the Underground Garden",
+               stages=(a.read("g_StageId"), b.read("g_StageId")))
+    run.expect(sorted(roles(run)) == sorted((ROLE_AUTHORITY, ROLE_GUEST)), "one is the room's authority, the other its guest",
+               roles=roles(run))
+    run.step(30)
+    ea, eb = stage_entities(a), stage_entities(b)
+    if roles(run)[0] == ROLE_GUEST:
+        ea, eb = eb, ea
+    run.expect(set(eb) == set(ea), "the guest's world has exactly the authority's stage entities",
+               only_authority=sorted(set(ea) - set(eb))[:8], only_guest=sorted(set(eb) - set(ea))[:8], entities=len(ea))
+    run.expect(a.mailbox("partner_presence").room == b.mailbox("self_presence").room and
+               b.mailbox("partner_presence").room == a.mailbox("self_presence").room, "each sees the other in the room")

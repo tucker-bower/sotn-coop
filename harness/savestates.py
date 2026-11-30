@@ -25,6 +25,8 @@ EQUIPMENT = SYMBOLS["g_Status"] + 0x29C  # u32 equipment[7]; [0] is the right ha
 DEATH_ROOM = (20, 39)  # NO3 room index 11: E_CUTSCENE (layout 10) runs the Death scene
 
 WARPS = {"nz0": 0x0C, "no0": 0x00, "no1": 0x01}  # Alchemy Lab, Marble Gallery, Outer Wall
+# SOTN Ultimate's own areas (its game_mod.h MOD_STAGE_*), on its disc: the Underground Garden, the Cursed Prison
+ULTIMATE_WARPS = {"gdn": 0x11, "prs": 0x10}
 
 
 def wait_until(e, cond, limit, what, p1=0):
@@ -149,7 +151,7 @@ def build(disc):
             index["entrance_fallback"] = True
         checkpoint(e, "entrance")
         entrance = e.save_state()
-        for name, stage in WARPS.items():
+        for name, stage in {**WARPS, **(ULTIMATE_WARPS if e.status_shift() else {})}.items():
             e.load_state(entrance)
             warp(e, stage)
             checkpoint(e, name)

@@ -34,6 +34,14 @@ Its `build_disc.sh` assumes a tree that has been built before. From a fresh clon
 6. `NODE=$(which node)`: `psp_dub.py` checks that the path exists.
 7. On the first run, `build_charmenu.sh` fails before `make disk` has written the new files' sectors into `include/lba_us.h`: run `build_selric2.py` and `make disk` once by hand (with `SOTN_MOD_NO_DIRT=1`), then `build_disc.sh` again.
 
+`scripts/build_ultimate.py` does all of this from a fresh clone. What it learned on top of the steps above:
+- **`lba_us.h`:** Ultimate's repo keeps `include/lba_us.h` without its new files' sectors (`OFF_BIN_RIC2`, `OFF_BIN_MARIA`, ...). Its `make disk` writes them, and DRA's code for them (`cd_mod_char_sd.h`'s `ModCharSdLocs`) compiles only then. A checkout reverts them: keep the plain build's copy and restore it, or the charmenu step fails with "ModCharSdLocs not in dra.elf".
+- **The plain pass's objects are stale:** they're compiled with `NO_MOD_ULTIMATE` in `game.h`, not on the command line, so ninja doesn't remake them. Delete every `*.c.o` after it.
+- **The first build on a fresh tree takes three tries,** with `build_selric2.py` and `make disk` between them.
+- **`bin/satxa`:** compile it up front (`gcc -O2 -o bin/satxa mods/sotn-ultimate/tools/satxa.c -lm`), because a step before `gen_saturn_music.py` runs it.
+- **`mod_ptbr_build.h`:** `build_disc.sh` writes it, and `make extract` needs it first.
+- **Our `sotn-decomp.patch` merges** with git rerere replaying `patches/ultimate/rr-cache`. Its `mods/mariapsp-forpsx` change applies to Ultimate's copy too.
+
 Co-op on top (`COOP=1`, our patch merged): `make disk` relinks DRA, which drops the boot stub, so append `boot.bin` after it and remaster with `./sotn.sh disk` (which doesn't relink), after `psp_script.py --apply` and `prologue_scroll.py --apply` as Ultimate does. `design/ultimate-coop.md` has the result.
 
 ## Lessons
