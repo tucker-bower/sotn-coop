@@ -32,7 +32,7 @@ HERE = Path(__file__).resolve().parent
 PIN = json.loads((HERE.parent / "patcher" / "mods" / "ultimate.json").read_text())
 NAME = f"SOTN Ultimate v{PIN['version']}"
 MEMORY_GB = 4  # the builder peaks at 2.4-2.8 GB (design/ultimate-coop.md)
-SPACE_GB = 3   # the Ultimate disc and the co-op one (715 MB each), and room to make them
+SPACE_GB = 2   # the Ultimate disc and the co-op one (715 MB each, 1.43 GB at the most) and the downloads (80 MB)
 
 
 class UltimateError(Exception):
