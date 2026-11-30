@@ -34,7 +34,7 @@ def sotn_ultimate_partners_link(run):
     builds = [g.mailbox("build") for g in (a, b)]
     run.expect(builds == [BUILD_ULTIMATE] * 2, "both modules are built into Ultimate's game", builds=builds)
     pa = a.mailbox("partner_presence")
-    run.expect(pa.room() == b.mailbox("self_presence").room(), "A sees B in B's room", a_sees=pa.room())
+    run.expect(pa.room == b.mailbox("self_presence").room, "A sees B in B's room", a_sees=pa.room)
     b.write(HP, 77, "<i")
     b.write(STR, 42, "<i")
     run.step(60)

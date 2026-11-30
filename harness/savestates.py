@@ -94,12 +94,13 @@ def play_to_death(e):
     else:
         raise RuntimeError(f"bot never reached Death's room: {e.snapshot()}")
     e.step(300, "right")
-    wait_until(e, lambda: e.read(EQUIPMENT) == 0, 3000, "Death taking the gear")
+    wait_until(e, lambda: e.read(EQUIPMENT + e.status_shift()) == 0, 3000, "Death taking the gear")
     e.step(1800)  # cutscene ends, control returns
 
 
 def heal(e):
-    e.write("g_Status", e.read("g_Status", "<i", 0x240), "<i", 0x23C)  # hp = hpMax
+    k = e.status_shift()  # (SOTN Ultimate's g_Status: from saveName on, later)
+    e.write("g_Status", e.read("g_Status", "<i", 0x240 + k), "<i", 0x23C + k)  # hp = hpMax
 
 
 def warp(e, stage):
@@ -107,14 +108,14 @@ def warp(e, stage):
     The Game_NowLoading path runs InitStatsAndGear at Play_WaitStagePrg, which outside NO3 applies a
     debug loadout, so the real status is put back right after it, before weapons and the familiar
     are chosen and loaded from it."""
-    status = e.read_bytes("g_Status", STATUS_SIZE)
+    status = e.read_bytes("g_Status", e.status_size())
     e.write("g_LoadOvlIdx", stage)
     e.write("g_StageId", stage)
     e.write("g_GameState", GAME_NOW_LOADING)
     e.write("g_GameStep", 2)
     wait_until(e, lambda: e.read("g_GameStep") > PLAY_WAIT_STAGE_PRG, 3000, f"stage {stage:#x} program")
     a = e.addr("g_Status") & e._ram_mask
-    e.ram[a:a + STATUS_SIZE] = status
+    e.ram[a:a + len(status)] = status
     wait_until(e, lambda: e.read("g_GameState") == GAME_PLAY, 3000, f"stage {stage:#x} to load")
     e.step(300)  # stage title card
 

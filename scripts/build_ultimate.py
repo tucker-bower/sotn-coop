@@ -9,7 +9,8 @@ What it does, in .env/ultimate (the tree, about 3.5 GB) and the big-files folder
    patches/sotn-decomp.patch is cherry-picked onto it, and git's rerere replays the recorded
    resolutions of where Ultimate changed the same lines (patches/ultimate/rr-cache). A conflict
    it has no resolution for stops the build: resolve the files it names in the tree, then run
-   with --record. patches/ultimate/sotn-ultimate.patch then changes Ultimate's own mod code.
+   with --record. patches/ultimate/sotn-ultimate.patch, if there is one, then changes Ultimate's own
+   mod code (none yet: our patch's mariapsp-forpsx change applies to Ultimate's copy too).
 2. The first time, on Ultimate's source as it is: its setup (research.md, "Building SOTN Ultimate
    from source"), and its own build, which must make the release's exact disc. That disc is the
    patch's source, and its DRA map is what the co-op build is checked against (D33).
@@ -46,6 +47,7 @@ TREE = ENV / "ultimate/src"
 CACHE = ENV / "ultimate/cache"
 RR_CACHE = REPO / "patches/ultimate/rr-cache"
 OUR_ULT_PATCH = REPO / "patches/ultimate/sotn-ultimate.patch"
+LBA = ENV / "ultimate/lba_us.h"  # Ultimate's include/lba_us.h as its own build wrote it (setup)
 DRA_END = 0x801B9870  # DRA's image ends here, as on retail; our boot stub is linked to run right behind it
 WHO = ["-c", "user.name=co-op build", "-c", "user.email=coop@localhost"]
 
@@ -126,10 +128,13 @@ def source():
     git("clean", "-fdq", "-e", "src/saturn/zero/gen", "--", "src", "include", "tools", "config",
         "mods/sotn-ultimate", "mods/mariapsp-forpsx")
     git("submodule", "update", "-q", "--init", "--recursive")
+    done = TREE / ".coop-setup"
+    if LBA.exists() and done.exists() and done.read_text().strip() == PIN["commit"]:
+        shutil.copy2(LBA, TREE / "include/lba_us.h")  # its new files' sectors (setup)
 
 
 def hooks():
-    """Our hooks merged in, and Ultimate's own code changed (sotn-ultimate.patch)."""
+    """Our hooks merged in (and Ultimate's own code changed, if sotn-ultimate.patch says how)."""
     rev = decomp_rev()
     # Our hooks as a commit on the upstream commit they were made for, so cherry-pick merges only them
     with tempfile.TemporaryDirectory() as tmp:
@@ -152,9 +157,10 @@ def hooks():
         sys.exit("Ultimate changed lines our hooks change, and there's no recorded resolution for:\n  " +
                  "\n  ".join(left) + f"\nResolve them in {TREE} (keep both sides' changes), then run "
                  "scripts/build_ultimate.py --record.")
-    log("with patches/sotn-decomp.patch, and patches/ultimate/sotn-ultimate.patch")
+    log("with patches/sotn-decomp.patch")
     git("reset", "-q")  # the merged files stay; the index forgets the merge
-    git("apply", OUR_ULT_PATCH)
+    if OUR_ULT_PATCH.exists():  # hooks into Ultimate's own code, if we need any (none yet)
+        git("apply", OUR_ULT_PATCH)
     mod = TREE / "mods/co-op"
     if not mod.is_symlink():
         mod.symlink_to(REPO)
@@ -243,7 +249,10 @@ def setup():
         sys.exit("Ultimate's own build here doesn't make the release's disc (its MD5 differs)")
     plain.with_suffix(".cue").write_text(f'FILE "{plain.name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
     shutil.copy2(TREE / "build/us/dra.map", TREE.parent / "ultimate-dra.map")
-    git("checkout", "-q", "--", "include/lba_us.h", "config")
+    # Ultimate's repo keeps lba_us.h without its new files' sectors (OFF_BIN_RIC2, ...): its make
+    # disk writes them, and DRA's code for them compiles only then. Kept for every checkout (source)
+    shutil.copy2(TREE / "include/lba_us.h", LBA)
+    git("checkout", "-q", "--", "config")
     done.write_text(PIN["commit"] + "\n")
 
 
