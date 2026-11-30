@@ -17,6 +17,11 @@ The release's `builder.html` runs unchanged in Node 22:
   - The tools are `() => AudioCore({})`, and `() => SaturnAssets({preRun: [m => m.ENV.SOTN_MOD_UNCAPPED = "1"]})`.
 - **Cost:** 8 minutes and 2.8 GB of memory. Most of the time goes to applying the patch (2.7 minutes), the Saturn music, and the PSP and Japanese voices.
 - **The discs it takes:** the PS1 US Track 1 (MD5 `acbb3a2e…`), the Saturn JP Track 1 (T-9527G, 204,813 sectors), and the PSP US ISO (ULUS-10277, 542,656 sectors).
+- **On Android, nodejs-mobile v18.20.4 runs it to the same MD5.** On the x86_64 emulator it took 6 minutes 17 seconds, peaking at 2.4 GB.
+  - Load `libnode.so` beside the NDK's `libc++_shared.so`, and call `node::Start(argc, argv)` with the arguments in one contiguous buffer.
+  - stdout goes to stdout, but stderr goes to logcat (tag `nodejs`). A failure looks like a silent exit 1.
+  - It has no full ICU, so `TextDecoder("latin1")` throws. Supply a windows-1252 decoder (WHATWG's "latin1").
+  - It has no global `crypto` (Node 18), and the Saturn converter's `random_get` needs `getRandomValues`. Supply `node:crypto`'s `webcrypto`.
 - **Its own command-line version:** `tools/builder/node/build_disc.ts` wants the patch and manifest as separate files.
 
 ## Building SOTN Ultimate from source (checked 2026-11-29, v1.5)

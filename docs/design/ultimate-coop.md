@@ -45,8 +45,14 @@ In every option, co-op is compiled into Ultimate's build. We keep a branch of Ul
    - We choose the Ultimate version. Each of our releases names one Ultimate release: its `builder.html` from Ultimate's GitHub release, checked by SHA-256, and the co-op patch made for it. A newer Ultimate reaches players with our next release, once it passes our tests.
    - The builder's scripts run unchanged in Node, without a browser. The spike shows it: the exact v1.5 disc in 8 minutes, using 2.8 GB of memory.
    - On a PC, the launcher downloads the pinned Node and `builder.html` the first time a player makes the preset (about 30 MB and 12 MB, each checked by SHA-256), from nodejs.org and Ultimate's GitHub release. The installer doesn't grow, and we don't redistribute Ultimate's code.
-   - On Android there's no Node. The ways in are nodejs-mobile (about 40 MB more in the APK) or the phone's own WebView running the page. Both are untried, and the build needs 2.8 GB of memory.
-2. **The player makes the Ultimate disc with Ultimate's builder page**, as Ultimate's players do now, and Mods › SOTN Ultimate checks it by MD5 and applies our patch. It's simpler for us, but it's three more discs to pick in a web page, and players can make a version we don't support. It stays as the Android fallback if option 1 can't run there.
+   - **On Android, the same prerequisite step installs nodejs-mobile.** The first time a player makes the preset, the launcher downloads nodejs-mobile's pinned Android release from its GitHub release and keeps the one `libnode.so` for the phone's ABI (62 MB for arm64).
+     - **The download:** the release is a 57 MB zip, checked by SHA-256 (v18.20.4: `bd7321ea…`).
+     - **Loading it:** since Android 10, an app can't execute a file it downloaded, but it can load one as a library. So the launcher marks the file read-only (Android 14 requires that), loads it with `ctypes`, and calls `node::Start` on a thread.
+     - **The APK:** it grows only by the NDK's `libc++_shared.so`, about 1 MB per ABI.
+     - **Each launch:** Node can start once per process, so a second build in the same session asks for a restart.
+     - **The builder needs two shims** on nodejs-mobile, which has no full ICU and Node 18's globals. One is a windows-1252 `TextDecoder("latin1")`; the other is `crypto` from `node:crypto`'s `webcrypto`.
+   - **Proven on the x86_64 emulator** (Android 14, 5 GB of memory): nodejs-mobile ran the release builder to the exact v1.5 MD5 in 6 minutes 17 seconds, peaking at 2.4 GB. A real phone will be slower. The preset needs a phone with about 4 GB of memory, and the screen kept on while it builds.
+2. **The player makes the Ultimate disc with Ultimate's builder page**, as Ultimate's players do now, and Mods › SOTN Ultimate checks it by MD5 and applies our patch. It's simpler for us, but it's three more discs to pick in a web page, and players can make a version we don't support. It stays as the fallback for phones too small to build it.
 3. **Port Ultimate's builder to Python**, as we did for the characters' converters. It's about 20,000 lines of TypeScript, plus the two WebAssembly modules (FFmpeg's ATRAC3 decoder and a Rust converter), and every output must match bit for bit. It would be months of work, and it would trail each Ultimate release.
 
 The layering we use for ASS and the randomizer, a three-way merge of sectors, can't work here. Co-op changes 36 instruction words at DRA's retail addresses, and Ultimate's DRA has its code moved.
@@ -132,10 +138,11 @@ The layering we use for ASS and the randomizer, a three-way merge of sectors, ca
   - Node loaded the v1.5 `builder.html`'s own scripts in a `vm` context, with no browser and none of its code changed. It made the disc from our three disc images.
   - The MD5 matches the release.
   - It took 7 minutes 58 seconds, with 2.8 GB of memory at the peak.
-- **Not tried yet:** Android, two linked games, Ultimate's new areas, saves, and anything in the "What co-op has to learn" list.
+- **The builder runs on Android in nodejs-mobile.** On the emulator, it made the exact v1.5 disc in 6 minutes 17 seconds, peaking at 2.4 GB. It needed the two shims above.
+- **Not tried yet:** loading libnode inside the launcher's own process, a real phone, two linked games, Ultimate's new areas, saves, and anything in the "What co-op has to learn" list.
 
 ## Acceptance criteria (1.5.0)
-- [ ] On a PC, Mods › New preset › SOTN Ultimate makes the co-op Ultimate disc from the PS1, Saturn and PSP discs the launcher holds. Its MD5 is the one our release names, and a wrong disc is refused with the reason.
+- [ ] On a PC and on Android (the emulator, then a real phone), Mods › New preset › SOTN Ultimate installs what it needs on first use (Node, or nodejs-mobile) and makes the co-op Ultimate disc from the PS1, Saturn and PSP discs the launcher holds. Its MD5 is the one our release names, and a wrong disc is refused with the reason.
 - [ ] The patch carries no Saturn, PSP or PS1 data: `release.py`'s game-data check runs on it.
 - [ ] Two games on the Ultimate disc play together through the `ultimate` category's tests, each with two real games.
 - [ ] Ultimate's balance, dub, boss looks and cutscene skip are castle rules, the same in both games, and kept with the castle.
