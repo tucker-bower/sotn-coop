@@ -13,8 +13,8 @@ A night whose agent writes no summary (it couldn't sign in, say) leaves its item
 local/nightly/pending.txt, and the next night retries them.
 
 Before the agent, the game fixtures are rebuilt when main's code in them changed since they were
-built (FIXTURE_PATHS; the commit is kept in .env/out/fixtures.commit): scripts/rebuild_fixtures.sh,
-then scripts/build_ultimate.py, as after a module change. A merged PR changes them; the agent then
+built (FIXTURE_PATHS; the commit is kept in .env/out/fixtures.commit): the decomp reset to
+patches/sotn-decomp.patch, scripts/rebuild_fixtures.sh, then scripts/build_ultimate.py, as after a module change. A merged PR changes them; the agent then
 tests the game main holds.
 
 Stops, doing nothing, when local/nightly.stop exists or an open issue is labelled pause-nightly.
@@ -49,7 +49,11 @@ FIXTURE_PATHS = ["module", "patches", "characters", "scripts/build_disc.sh", "sc
 FIXTURE_STAMP = ROOT / ".env/out/fixtures.commit"
 FIXTURE_STEPS = [("scripts/rebuild_fixtures.sh", ["bash", "scripts/rebuild_fixtures.sh"], 2 * 3600),
                  # the first time, Ultimate's source and its own build too (about an hour)
-                 ("scripts/build_ultimate.py", [None, "scripts/build_ultimate.py"], 4 * 3600)]
+                 ("scripts/build_ultimate.py", [None, "scripts/build_ultimate.py"], 4 * 3600),
+                 # its savestates: neither step above makes them, and every sotn_ultimate_ test needs them
+                 ("Ultimate's savestates", [None, "-c", "import subprocess, sys; sys.path.insert(0, 'harness'); "
+                  "from module import ultimate_disc; subprocess.run([sys.executable, 'savestates.py', "
+                  "str(ultimate_disc())], cwd='harness', check=True)"], 3600)]
 # The agent's tools: auto mode decides the rest; these never run unattended.
 DENY = ["Bash(git push --force*)", "Bash(git push -f*)", "Bash(git reset --hard*)", "Bash(gh release delete*)",
         "Bash(gh repo*)", "Bash(rm -rf /*)", "Bash(rm -rf ~*)", "Bash(sudo*)"]
@@ -101,12 +105,31 @@ def fixtures_stale(rev="HEAD"):
     return f"{len(changed)} file(s) changed since {built[:10]}: {', '.join(changed[:5])}" if changed else None
 
 
+def reset_decomp():
+    """The decomp with this checkout's patches/sotn-decomp.patch, as DEVELOPER_GUIDE.md "Worktrees"
+    says. The rebuild doesn't apply it: 1.5.0's patch (#300) never reached the 2026-12-01 fixtures."""
+    decomp = (ROOT / ".env/src/sotn-decomp").resolve()
+    patch = ROOT / "patches/sotn-decomp.patch"
+    applied = run(["git", "-C", str(decomp), "diff", "--", ".", ":!disks"]).stdout
+    if applied.strip() == patch.read_text().strip():
+        return None
+    run(["git", "-C", str(decomp), "checkout", "--", ".", ":!disks"])
+    r = run(["git", "-C", str(decomp), "apply", str(patch)])
+    if r.returncode:
+        return f"the decomp's patch didn't apply: {r.stderr.strip()[-2000:]}"
+    log("fixtures: the decomp reset to patches/sotn-decomp.patch")
+    return None
+
+
 def rebuild_fixtures():
     """Rebuilds them for HEAD when stale. Returns why it couldn't (with the end of its log), or None."""
     why = fixtures_stale()
     if not why:
         return None
     log(f"fixtures: rebuilding ({why})")
+    why = reset_decomp()
+    if why:
+        return why
     py = ROOT / ".env/src/sotn-decomp/.venv/bin/python"
     for name, cmd, limit in FIXTURE_STEPS:
         cmd = [str(py) if c is None else c for c in cmd]
