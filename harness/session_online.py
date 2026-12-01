@@ -132,6 +132,67 @@ def online_version_mismatch(run):
 
 
 @session_scenario()
+def online_both_dead_reload_alucard_and_richter(run):
+    """Report 20261130-154003 (1.4.11): online, both players died, the host's game reloaded the
+    castle's last save and played on, and the joiner's (Richter) stayed on Now Loading. Both
+    reload here and come back in play, the joiner after one load (on 1.5.0: 10 loads in 60 s)."""
+    import os
+    from link.connect import FileRelay
+    from link.mailbox import RULE_NO_REVIVE
+    os.environ["COOP_NO_PORTMAP"] = "1"
+    tmp = Path(tempfile.mkdtemp(prefix="coop-both-dead-"))
+    with OnlineSession(COOP_DISC, start="entrance", rank=0, session_file=tmp / "host.coop",
+                       bind_host="127.0.0.1") as s0, \
+         OnlineSession(COOP_DISC, start="entrance", rank=1, session_file=tmp / "join.coop",
+                       bind_host="127.0.0.1", character=1) as s1:
+        relay = FileRelay(tempfile.mkdtemp(prefix="coop-relay-"))
+        kw = dict(relay=relay, stun_servers=(), resolve=False)
+        room = make_room_code()  # a room, as the app always plays online (link/mesh.py)
+        s0.start_room(room, True, pid="host", **kw)
+        s1.start_room(room, False, pid="joiner", **kw)
+        for s in (s0, s1):  # revive off: the first to fall stays down until the other does
+            s.local.host("set_rules", (RULE_NO_REVIVE, 0, 0, 0, 0))
+        for i in range(900):
+            step_pair(s0, s1, 1)
+            if s0.local.mailbox("partner_age") < 5 and s1.local.mailbox("partner_age") < 5 and i > 120:
+                break
+        run.expect(s0.local.mailbox("partner_age") < 5 and s1.local.mailbox("partner_age") < 5, "linked", frames=i)
+        s0.joint.request(0)  # the host saves where it stands; the joiner saves with it
+        for _ in range(900):
+            step_pair(s0, s1, 1)
+            if s0.joint.saves and s1.joint.saves:
+                break
+        run.expect(s0.joint.saves and s1.joint.saves, "a joint save in both", host=s0.joint.saves, join=s1.joint.saves)
+        step_pair(s0, s1, 60)
+        walks = [walker("left", attack_every=0), walker("left", attack_every=0)]
+        for g in (s0.local, s1.local):
+            g.write("g_Status", 1, "<i", 0x23C)  # 1 HP: the entrance's zombies finish them
+        for i in range(4000):
+            s0.step(1, walks[0](s0.local.snapshot(), i))
+            s1.step(1, walks[1](s1.local.snapshot(), i))
+            if all(s.local.mailbox("self_presence").flags & DEAD for s in (s0, s1)):
+                break
+        run.expect(all(s.local.mailbox("self_presence").flags & DEAD for s in (s0, s1)), "both died", frames=i)
+        loads, cmd, back = 0, s1.local.mailbox("command_done"), [None, None]
+        for i in range(3600):
+            step_pair(s0, s1, 1)
+            done = s1.local.mailbox("command_done")
+            loads += done != cmd
+            cmd = done
+            for k, s in enumerate((s0, s1)):
+                p = s.local.mailbox("self_presence")
+                if back[k] is None and i > 60 and p.flags & IN_PLAY and not p.flags & (BUSY | DEAD):
+                    back[k] = i
+            if None not in back and i > max(back) + 600:
+                break
+        run.expect(back[0] is not None, "the host reloaded and is in play", frames=back[0])
+        run.expect(back[1] is not None, "the joiner reloaded and is in play", frames=back[1], loads=loads)
+        run.expect(loads == 1, "the joiner loaded once", loads=loads)
+        p = s1.local.mailbox("self_presence")
+        run.expect(p.flags & IN_PLAY and not p.flags & (BUSY | DEAD), "and stays in play", flags=p.flags)
+
+
+@session_scenario()
 def online_partner_leaves(run):
     """Playtest 2026-10-25: closing one player's app must tell the other at once (BYE), not leave
     it waiting in silence. The launcher then says "Your partner left the game"."""

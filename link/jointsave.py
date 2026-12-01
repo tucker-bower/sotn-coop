@@ -141,6 +141,7 @@ class JointSave:
         self.room = None  # 3+ players (M17): harness.session.RoomProxy; then each partner by player number
         self.pid = None   # this player's lasting id: their slot follows it
         self._out = {}    # player 0: frames each partner has been heard but out of play
+        self._loading = set()  # player 0: partners sent a load, until they're seen playing or leave (#407)
 
     def _write(self, blobs):
         """blobs: [slot 1 (this machine's player), slot 2 or None (keep the file's)]."""
@@ -397,6 +398,7 @@ class JointSave:
         if mine is None:
             return
         yours = slots.get(info.get("pid")) or mine
+        self._loading.add(n)
         if self.shared_level:
             yours, mine = both_slots([yours, mine])
         b64 = lambda b: base64.b64encode(b).decode("ascii")
@@ -408,8 +410,12 @@ class JointSave:
         linked = {n for n, p in players.items() if m.partner_age(p["slot"]) < LINKED_FRAMES}
         if self.rank == 0 and self.path is not None and self.path.exists():  # a player dropped in, or came back: their load
             for n, p in players.items():
-                here = m.partner_age(p["slot"]) <= 30
-                out = here and not m.partner_presence(p["slot"]).flags & IN_PLAY
+                age, flags = m.partner_age(p["slot"]), m.partner_presence(p["slot"]).flags
+                # A load in progress is out of play too, and takes longer than RESEND_LOAD_FRAMES:
+                # sent again then, it started over, forever (#407). One load until they play or leave.
+                if (flags & IN_PLAY and not flags & (BUSY | DEAD)) or age > PARTNER_GONE_FRAMES:
+                    self._loading.discard(n)
+                out = age <= 30 and not flags & IN_PLAY and n not in self._loading
                 self._out[n] = self._out.get(n, 0) + 1 if out else 0
                 if self._out[n] == RESEND_LOAD_FRAMES:
                     me = m.self_presence()  # where they arrive: beside this player
