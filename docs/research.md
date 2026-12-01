@@ -302,6 +302,9 @@ pygame on Android isn't pygame-ce. Its AudioDevice callback deadlocks, and SDL_m
 ## A presence mid-load is half old, half new
 While a game loads another stage (a teleport, a door to another area), its presence already has the new stage, but still the old room, the old scene's flag and a mid-load position such as (0, 4). Nothing may act on it then: a scene pull sent the partner there, and its own room change then waited for good on a graphics load of kind 0xFFFE that `LoadPendingGfx` never clears. Presences now say so (`FLIP_LOADING`), and pulls ignore them. Found by `crawl_dai`.
 
+## A save's load takes longer than 5 s
+A joint save's load (Now Loading, then the stage) takes about 400 frames in the harness and longer on a slow PC. A loading player is out of play (`BUSY`, no `IN_PLAY`), as is one waiting at the title, and the presence can't tell them apart. A command that waits for a partner to be "out of play for N frames" must not count a load it started: the room's re-sent load restarted the joiner's, every 6 s, forever (#407, report 20261130-154003). Its link log showed the 7 `load_save`s.
+
 ## Finding a place to stand in a room
 An arrival inside a wall or ceiling goes wrong in ways no player would see (it can land in another room, or in a scene), so tests arrive on a floor. A room's collision is in sotn-decomp's extracted stage files (`assets/st/<stage>/layers.json`, the fg tilemap, the tile definition's `_cols.bin`): nonzero is solid. NO1, RLIB, RNO3 and RARE have no extracted room table.
 

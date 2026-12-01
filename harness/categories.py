@@ -123,7 +123,7 @@ EVERYDAY = {
     # network
     "launcher_link_errors", "link_backlog", "link_connect", "link_layout", "link_malformed", "link_portmap", "link_tls",
     "pickup_icon_kept_after_menu", "shared_room_far_across_spawns_for_the_guest", "shared_room_far_apart_vertically_not_shared",
-    "link_spec_conformance", "online_connect_codes", "online_in_process", "online_partner_leaves",
+    "link_spec_conformance", "online_both_dead_reload_alucard_and_richter", "online_connect_codes", "online_in_process", "online_partner_leaves",
     "online_version_mismatch", "ui_online", "netplay_partner_on_time_alucard_and_richter", "netplay_room_enemies_steady_on_lag",
     "netplay_partner_swings_on_time_richter_and_alucard", "partner_sounds_alucard_and_richter", "music_mute_no_clicks", "partner_eats_food_alucard_and_alucard", "level_up_freeze_lifts_alucard_and_alucard",
     "ultimate_richter_familiar_card_stays_off",
