@@ -16,7 +16,7 @@ Release notes for the versions we've published.
 | `v1.4.11.md` | Online co-op on Android works again (1.4.10 crashed on connecting). |
 | `v1.5.0.md` | Co-op on SOTN Ultimate, from the Mods menu; a partner's save can heal you; Richter's faster throws; Saturn Maria's sounds. |
 | `v1.5.1.md` | 1.5.0, plus: after both players die online, the joiner no longer gets stuck on Now Loading. |
-| `v1.5.2.md` | Two Alucards' wolves turn on their own; online, a partner's spell voice plays once. |
+| `v1.5.2.md` | 1.5.1, plus: two Alucards' wolves turn on their own; online, a partner's spell voice plays once. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
