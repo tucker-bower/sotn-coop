@@ -299,3 +299,47 @@ def netplay_partner_swings_on_time_alucard_and_alucard(run):
     """#343, Alucard's body in Alucard's game: drawn from player 1's graphics, but for its own
     weapon's (its sheet and palettes are in the body's bank: partner.c WeaponPolys)."""
     _swings_on_time(run, a_richter=False)
+
+
+SFX_RING, SFX_WRITE = 0x801390DC, 0x80139000  # DRA's g_SfxRingBuffer (6-byte items), its write position
+VO_DARK_META = 0x6F3 - 0x600  # SFX_VO_ALU_DARK_META, as the ring holds it (less SFX_START)
+MP_NOW, MP_TOP = 0x80097BB0, 0x80097BB4  # g_Status.mp, .mpMax
+
+
+def _voices(g, at, sound):
+    """The requests for `sound` game g made since ring position `at`, that will be heard (not
+    dropped: volume 0), and the ring's position now."""
+    to, n = g.read(SFX_WRITE, "<h"), 0
+    while at != to:
+        sid, vol = g.read(SFX_RING + 6 * at, "<h"), g.read(SFX_RING + 6 * at, "<H", 2)
+        n += sid == sound and vol != 0
+        at = (at + 1) & 0xFF
+    return n, to
+
+
+@session_scenario()
+def netplay_partner_spell_voice_once_alucard_and_alucard(run):
+    """Report 20261201-204918 (1.4.11, online): "spell recordings duplicate several times (summon
+    spirit & dark metamorphosis)". On the playtest's connection, B casts Dark Metamorphosis five
+    times; A's game asks for B's "Dark Metamorphosis!" once a cast."""
+    a, b = run.s.a, run.s.b
+    into_hall(run)
+    run.s.set_net(PROFILE, SEED)
+    run.step(300)
+    heard, said, at = 0, 0, a.read(SFX_WRITE, "<h")
+    _, at_b = _voices(b, 0, VO_DARK_META)
+    back, fwd = ("right", "left") if b.read("g_Entities", "<H", 0x14) else ("left", "right")
+    cast = [back, back + "+up", "up", "up+" + fwd, fwd, "square"]
+    for _ in range(5):
+        for g in (a, b):
+            g.write(MP_NOW, 99, "<i")
+            g.write(MP_TOP, 99, "<i")
+        for t in range(350):
+            run.step(1, ("", cast[t] if t < len(cast) else ""))
+            n, at = _voices(a, at, VO_DARK_META)
+            heard += n
+            n, at_b = _voices(b, at_b, VO_DARK_META)
+            said += n
+    run.expect(said == 5, "B cast Dark Metamorphosis five times", said=said)
+    run.expect(heard == said, "A's game asks for B's voice once a cast", heard=heard, said=said,
+               rewinds=a.read(symbols()["g_CoopRollRewinds"]))

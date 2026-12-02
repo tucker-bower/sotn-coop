@@ -459,7 +459,11 @@ def main():
     patch = patcher.make(base, coop, ENV / "ultimate/out", args.version, game=f"ultimate-{PIN['version']}")
     log("the characters, for this game")
     characters(ENV / "ultimate/out/maria", coop)
-    print(f"built {coop} and {patch} ({patch.stat().st_size} bytes), and the Marias' patches")
+    log("its savestates (they hold the module's code: old ones run the last build's)")
+    venv = REPO / ".env/src/sotn-decomp/.venv/bin/python"  # the harness's packages
+    run(venv if venv.exists() else sys.executable, REPO / "harness/savestates.py", coop.with_suffix(".cue"),
+        cwd=REPO / "harness")
+    print(f"built {coop} and {patch} ({patch.stat().st_size} bytes), the Marias' patches and the savestates")
 
 
 if __name__ == "__main__":
