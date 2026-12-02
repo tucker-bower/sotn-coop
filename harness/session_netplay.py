@@ -294,13 +294,6 @@ def netplay_partner_swings_on_time_richter_and_alucard(run):
     _swings_on_time(run, a_richter=True)
 
 
-@session_scenario()
-def netplay_partner_swings_on_time_alucard_and_alucard(run):
-    """#343, Alucard's body in Alucard's game: drawn from player 1's graphics, but for its own
-    weapon's (its sheet and palettes are in the body's bank: partner.c WeaponPolys)."""
-    _swings_on_time(run, a_richter=False)
-
-
 SFX_RING, SFX_WRITE = 0x801390DC, 0x80139000  # DRA's g_SfxRingBuffer (6-byte items), its write position
 VO_DARK_META = 0x6F3 - 0x600  # SFX_VO_ALU_DARK_META, as the ring holds it (less SFX_START)
 MP_NOW, MP_TOP = 0x80097BB0, 0x80097BB4  # g_Status.mp, .mpMax

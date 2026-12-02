@@ -1158,3 +1158,6 @@ Options › Help › Install another version lists the published releases and in
 - **Out of the gate:** `char_select_session`, all 9 pairings in one 7-minute test, last caught 11-07. Each character's category tests its pairings, and it still runs in its category and `--full`.
 - **Fewer at once:** the default is now the cores less 4 and at most one test per 2 GB of memory: 7 here, not 12. With 12 in WSL's 15 GB, savestates failed to load and the UI flows' audio devices collided, and every such failure meant a rerun. The UI flows now run one after another with the network tests (#388).
 - **Result:** `--full` 210 tests, the gate 106 (35 min of test time, from 45). Next time: prune at every release, as D212 says.
+
+**D242: The 1.5.2 prune** (agent-default, 2026-12-02, the nightly)
+- From every environment's history combined (19,900 runs), three tests never caught anything in 20 or more runs and cost 10 s or more. **Removed:** `netplay_partner_swings_on_time_alucard_and_alucard` (23 runs, 15 s); its Richter pairing stays in the gate. **Out of the gate, `--full` only:** `patcher_modded` (76 runs, 14 s), kept for the same reason as D241's `patcher_round_trip`: it's the check that the shipped hacks hold no game data. `patcher_round_trip` stays as D241 left it.
