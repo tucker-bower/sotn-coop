@@ -8,7 +8,7 @@ Setup, build, generator and release tools.
 | `bootstrap.sh` | Sets up a dev machine. |
 | `build_disc.sh` | Builds the co-op disc and enforces its layout rules. |
 | `build_release.sh` | Builds the Windows installer. |
-| `build_ultimate.py` | Builds co-op on SOTN Ultimate's source and makes `sotn-coop-ultimate-<version>.bps`, the patch the Ultimate preset applies (D238). |
+| `build_ultimate.py` | Builds co-op on SOTN Ultimate's source and makes `sotn-coop-ultimate-<version>.bps`, the patch the Ultimate preset applies (D238), and the harness's savestates on its disc. |
 | `core_stamp.py` | Stamps each built emulator core with its SwanStation source; the builds refuse a stale one. |
 | `check_disc_layout.py` | Checks every retail file stays at its sector. |
 | `check_dra_symbols.py` | Checks every DRA symbol stays at its retail address. |

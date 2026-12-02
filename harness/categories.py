@@ -128,6 +128,7 @@ EVERYDAY = {
     "netplay_partner_swings_on_time_richter_and_alucard", "partner_sounds_alucard_and_richter", "music_mute_no_clicks", "partner_eats_food_alucard_and_alucard", "level_up_freeze_lifts_alucard_and_alucard",
     "ultimate_richter_familiar_card_stays_off",
     "partner_body_draws_its_own_pose_alucard_and_alucard", "ultimate_richter_keeps_his_colours_with_a_weapon",
+    "partner_wolf_turns_alone_alucard_and_alucard", "netplay_partner_spell_voice_once_alucard_and_alucard",
     # rules and pvp
     "pvp_death", "pvp_off", "pvp_spawn_protection", "rules_reach_the_game",
     # launcher and mods
