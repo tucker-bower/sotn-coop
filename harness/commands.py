@@ -55,3 +55,4 @@ from scenario import FULL_ONLY  # noqa: E402
 
 FULL_ONLY.add("ui_sotn_ultimate")
 FULL_ONLY.add("patcher_round_trip")  # D241: the patch is no game data, and makes our disc: each release, not each PR
+FULL_ONLY.add("patcher_modded")  # the shipped hacks are no game data: 0 catches in 76 runs, each release (as D241's round trip)
