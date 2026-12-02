@@ -86,6 +86,7 @@ PATHS = {
     "patches/sotn-decomp": ("rooms", "progression", "traversal", "richter", "maria", "ultimate"),
     "patches/ultimate/": ("ultimate",),
     "scripts/build_ultimate.py": ("ultimate",),
+    "scripts/check_fixed_addresses.py": ("ultimate",),
     "patcher/mods/ultimate.json": ("ultimate",),
     "launcher/ultimate": ("ultimate", "launcher"),
     "patches/swanstation": ("network", "launcher"),

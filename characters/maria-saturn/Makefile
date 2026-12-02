@@ -24,6 +24,11 @@ CFLAGS  := -mno-abicalls -G0 -fno-pic -g -O2 -I$(GEN) -I$(SRC) -I$(ROOT)/src/ric
 CFLAGS  += -msoft-float -march=r3000 -funsigned-char -fno-builtin -fcommon -fno-toplevel-reorder -fdata-sections
 CFLAGS  += -fno-stack-protector -D_internal_version_$(VERSION) -DMOD_MARIA_SAT -Dabs=__builtin_abs -Dlabs=__builtin_labs
 CFLAGS  += -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -w
+# g_ricSubwpnIcons in this tree's DRA, which the HUD reads (SOTN Ultimate moved DRA's data)
+RIC_ICONS := $(shell awk '$$2 == "g_ricSubwpnIcons" { print $$1; exit }' $(ROOT)/build/$(VERSION)/dra.map 2>/dev/null)
+ifneq ($(RIC_ICONS),)
+CFLAGS  += -DRIC_SUBWPN_ICONS_AT=$(RIC_ICONS)
+endif
 SRCS    := pl_header.c $(filter-out pl_header.c ovl_load.c,$(notdir $(wildcard $(ROOT)/src/ric/*.c)))
 OBJS    := $(patsubst %.c,$(BUILD)/%.o,$(SRCS)) $(BUILD)/coop_sat_hud.o
 # The partner's: the same sources with COOP_PARTNER (coop_sat_maria.h), all in the 8MB.

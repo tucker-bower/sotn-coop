@@ -265,6 +265,19 @@ static void UltimatePlayerSelect(void) {
     }
 }
 
+// SOTN Ultimate's "Ultimate settings" row on Alucard's System screen (its menu_mod_sysopt.h) sets the
+// same four choices as its Player Select, which are the castle's in co-op: a change there would be
+// undone the next frame. Its code is in ARC_F2.BIN, loaded with Alucard's sprites, and DRA's three
+// stubs run it only while its header's magic is there, else retail's System screen (six rows). So
+// the magic is cleared whenever the file is in, every frame, since each load brings it back.
+#define ULT_SYSOPT_ADDR ((volatile u32*)0x8016DBF0) // its game_mod.h MOD_SYSOPT_ADDR
+#define ULT_SYSOPT_MAGIC 0x80170000                  // ...and MOD_SYSOPT_MAGIC
+static void UltimateSettingsRowOff(void) {
+    if (g_CoopLink.build == BUILD_ULTIMATE && *ULT_SYSOPT_ADDR == ULT_SYSOPT_MAGIC) {
+        *ULT_SYSOPT_ADDR = 0;
+    }
+}
+
 static bool __attribute__((used)) UpdateHook(void) {
     s32 i;
 
@@ -278,6 +291,7 @@ static bool __attribute__((used)) UpdateHook(void) {
         u8 decides = g_CoopLink.ultimate >> 8;
         g_Status.saveName[11] = (g_Status.saveName[11] & ~decides) | (g_CoopLink.ultimate & decides);
     }
+    UltimateSettingsRowOff();
     UltimatePlayerSelect();
     WidescreenFrame();
     if (g_GameState != Game_Play || g_GameEngineStep == Engine_Init) {

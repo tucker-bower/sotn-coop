@@ -58,18 +58,20 @@ In every option, co-op is compiled into Ultimate's build. We keep a branch of Ul
 The layering we use for ASS and the randomizer, a three-way merge of sectors, can't work here. Co-op changes 36 instruction words at DRA's retail addresses, and Ultimate's DRA has its code moved.
 
 ## Where Ultimate's features and ours overlap
-| Area | Ultimate | Co-op today | Proposal |
+As built (D239, D242). Each row's test is in `harness/session_ultimate.py`.
+
+| Area | Ultimate | In co-op | Test |
 |---|---|---|---|
-| Richter and Maria | Its own: Classic or Ultimate balance, a pause menu, button settings, costume or version | Co-op Richter and Maria: Alucard's engine, gear, levels and relics (castle rules) | Both kinds in the lobby: Co-op Richter and Maria, and Ultimate's Richter, Saturn Maria and PSP Maria. On an Ultimate disc, Ultimate's are its own, and our ports aren't used. |
-| Balance (Alucard: Saturn or PS1; the others: Ultimate or Classic) | Chosen at Player Select, kept in the save | Castle rules (difficulty, damage, experience) | A castle rule, the same in both games. Classic and Ultimate rewrite the castle's gates, so they can't differ between players. |
-| Dub (PSP, PS1 or JP) | Kept in the save; voices change scene timing | — | A castle rule: scenes are paced by their voices, so story scenes pull both players in only when the dubs match |
-| Cutscene skip | START skips any scene, even the first time | Story scenes pull in the partner, and both watch them together | A castle rule, on by default. With scene pull on, one player's skip skips the scene in both games. |
-| Boss Richter's look, boss Maria (Saturn or PSP) | Player Select | Boss pull and authority, by stage | Castle rules. The PSP Maria fight is another overlay of the same stage, so both games must load the same one. |
-| Player Select | A screen after name entry | Our lobby chooses; we drive the new game up to name entry | Our module writes Ultimate's choice byte from the castle's rules and the lobby's character, and the screen is passed through |
-| Holder (third hand, L2) | Saturn balance | "Spells on triggers" takes L2 and R2 | Both stay. The player's own settings decide L2, and Holder's button can be rebound in Ultimate's menu. |
-| Their pause menu (START) | Richter and the Marias | Co-op's pause (the window and the in-game menu) | Theirs opens as it does; co-op's pause rules (the world doesn't stop online) apply to it as to Alucard's |
-| Familiars | The Sprite and the Nose Devil come back | Familiars for Richter and Maria; partners' familiars drawn | The two new familiars are drawn and synced like the rest |
-| Widescreen | — | The sliding window (D201) | Extended to the four new areas |
+| Player Select | A screen after name entry: character, balance, dub, boss looks | Passed through as Alucard; the lobby picks the character | `sotn_ultimate_player_select_is_alucards` |
+| Balance, dub, boss looks | Player Select, kept in the save's choice byte | Castle rules, written into both games every frame | `sotn_ultimate_choices_are_the_castles` |
+| "Ultimate settings" (System screen, Alucard) | Changes those four in play | Hidden: its code's magic is cleared, so the System screen is retail's | `sotn_ultimate_settings_row_hidden` |
+| Cutscene skip | START skips any scene | START is co-op's vote; once everyone in the scene has voted, the game's own skip runs in each game (alone: at once) | `sotn_ultimate_scene_skip_together`, `_alone` |
+| Richter's and the Marias' modes | Their own pause menu, buttons, costume or version, open castle | Not used: co-op's world is Alucard's (D239); the lobby's characters play in it | (open question to Tucker) |
+| Holder (third hand, L2) | Saturn balance, Alucard | The body never uses it (it took the player's item); with Spells on triggers, L2 alone still uses it | `sotn_ultimate_holder_and_triggers` |
+| God Speed sprint | A second step within 12 frames | Its tap timer is each body's own (two players' single steps were a double tap) | `sotn_ultimate_sprint_on_partner` |
+| DRA's data | Moved (220 variables) | The module and the Marias find what they use by name (D242) | `sotn_ultimate_richter_and_ultimate_maria` (her HUD icons) |
+| Familiars | The Sprite and the Nose Devil | Drawn and synced like the rest | `sotn_ultimate_sprite_on_partner` |
+| Its own areas | Four, with their own boss and warp room | Shared rooms, finds, map teleport, widescreen | `_garden_together`, `_hell_garden_together`, `_teleport_into_garden`, `_widescreen_own_areas` |
 
 ## What co-op has to learn (the work)
 1. **The combined build.**

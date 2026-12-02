@@ -22,6 +22,8 @@ for _f in sorted((ROOT / "link").glob("test_*.py")):  # the NAT matrix and route
 COMMANDS["patcher_round_trip"] = ([str(ROOT / "patcher" / "test_patcher.py")], {})
 COMMANDS["patcher_layer"] = ([str(ROOT / "patcher" / "test_layer.py")], {})
 COMMANDS["patcher_modded"] = ([str(ROOT / "patcher" / "test_modded.py")], {})
+# No fixed DRA address in our code points at something SOTN Ultimate moved (D242): its maps, no game
+COMMANDS["sotn_ultimate_fixed_addresses"] = ([str(ROOT / "scripts" / "check_fixed_addresses.py")], {})
 for _flow in UI_FLOWS:
     COMMANDS["ui_" + _flow] = ([str(ROOT / "launcher" / "uxdriver.py"), _flow, "--out", "{out}"], {})
 # SOTN Ultimate's preset, made for real (design/ultimate-coop.md): its builder runs for minutes, so

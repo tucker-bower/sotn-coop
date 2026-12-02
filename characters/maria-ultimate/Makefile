@@ -13,6 +13,11 @@ CFLAGS  := -mno-abicalls -G0 -fno-pic -g -O2 -I$(ROOT)/include -I$(ROOT)/include
 CFLAGS  += -funsigned-char -fpeephole -ffunction-cse -fpcc-struct-return -fcommon -fno-stack-protector
 CFLAGS  += -fno-toplevel-reorder -fdata-sections -D_internal_version_us -DMARIA_SFX_MOD=1 -DMOD_SATURN -w
 CFLAGS  += -include $(CURDIR)/coop_ult_maria.h -I$(CURDIR)
+# g_ricSubwpnIcons in this tree's DRA, which the HUD reads (SOTN Ultimate moved DRA's data)
+RIC_ICONS := $(shell awk '$$2 == "g_ricSubwpnIcons" { print $$1; exit }' $(ROOT)/build/$(VERSION)/dra.map 2>/dev/null)
+ifneq ($(RIC_ICONS),)
+CFLAGS  += -DRIC_SUBWPN_ICONS_AT=$(RIC_ICONS)
+endif
 SRCS    := $(notdir $(wildcard $(SRC)/*.c))
 OBJS    := $(BUILD)/mar2.o $(patsubst %.c,$(BUILD)/%.o,$(SRCS))
 PBUILD  := $(BUILD)/partner

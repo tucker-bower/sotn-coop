@@ -30,6 +30,7 @@ void FlushCache(void);           // main.exe (PsyQ)
 void AluInit(void);              // DRA
 void DestroyEntity(Entity* e);   // DRA
 extern s16 D_800AC958[];         // DRA: the x of each of F_GAME's 32 strips (src/dra/cd.c)
+extern s32 D_800ACF74;           // DRA (71830.c, static): linked from dra.elf (Makefile DRA_STATICS)
 
 // Everything that is "the player" (the other project's list, checked against the decomp).
 typedef struct {
@@ -41,7 +42,7 @@ static const Region s_Regions[] = {
     {0x80072BD0, 0x3D0},                // g_Player
     {0x80137FB4, 0x80138454 - 0x80137FB4}, // DRA's player statics
     {0x80097D1C, 0x280},                // g_PlayerDraw[16]
-    {0x800ACF74, 8},                    // D_800ACF74, g_AlucardChairSleepTimer
+    {(u32)&D_800ACF74, 8},              // D_800ACF74, g_AlucardChairSleepTimer (statics: Ultimate moved them)
     {0x8013B5E8, 4},                    // knockback invincibility, HUD HP delay
     {STATUS_A, STATUS_A_SIZE},          // g_Status: spellsLearnt .. statsTotal (the partner's: PutStatus)
     {STATUS_B, STATUS_B_SIZE},          // g_Status: subWeapon .. elements
@@ -58,9 +59,13 @@ static const Region s_Regions[] = {
     {0x8013AECC, 0x4},                  // D_8013AECC
     {0x8013AEE4, 0x4},                  // D_8013AEE4
     {STATUS_B - 4, 0x4},                // g_Status.D_80097BF8 (bit 0: no MP back), between the two ranges
+    // SOTN Ultimate's g_GodspeedTapTimer (its dra.map): a second walk start within its 12 frames is a
+    // God Speed sprint, so a partner's first step and this player's were one double tap (D242). On
+    // retail it's g_DebugFreeze, which nothing sets: swapping it changes nothing.
+    {0x801362AC, 0x4}, // both maps: Ultimate's g_GodspeedTapTimer, retail's g_DebugFreeze
 };
 #define BODY_SIZE (64 * 0xBC + 0x3D0 + (0x80138454 - 0x80137FB4) + 0x280 + 8 + 4 + STATUS_A_SIZE + 0x34 + 0x30 + 0x40 + 0x40 + \
-                   0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4)
+                   0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4 + 0x4)
 
 // A partner who runs its own player code (Richter, Maria), or an Alucard partner in their game:
 // what DRA reads at 0x8013C000 (g_PlOvl: the update functions, then the body's sprite table, which
@@ -1430,8 +1435,10 @@ static void Pull(const CoopPresence* p) {
 // One frame of the body's own code on these buttons (swapped in). again: a frame it ran before,
 // run again from a rollback (its sounds were heard then: SwapOut drops them).
 extern s32 D_80137960, D_80137964, D_80137968; // DRA (5D5BC.c): LEVEL UP news still to show
+#define ULT_HOLDER_ITEM 10 // g_Status.saveName[10]: SOTN Ultimate's Holder item (its MOD_HOLDER_ITEM)
 static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     s32 exp, levelNews[3], freeze;
+    u8 holder;
     Pad pad0;
     u32 options;
     Entity* cur;
@@ -1488,6 +1495,13 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     freeze = g_unkGraphicsStruct.unk28;
     g_Status.exp = 0;
     D_80137960 = D_80137964 = D_80137968 = 0;
+    // SOTN Ultimate's Holder (its third hand, in g_Status.saveName[10], outside the status the body
+    // swaps): on the partner's tap of its button, the body would use this game's Holder item, and
+    // take it from this player's inventory. The body has none: its own game uses it (D242).
+    holder = g_Status.saveName[ULT_HOLDER_ITEM];
+    if (g_CoopLink.build == BUILD_ULTIMATE) {
+        g_Status.saveName[ULT_HOLDER_ITEM] = 0;
+    }
     if (B->code) { // as DRA runs Richter's (src/dra/5087C.c)
         ((PlayerOvl*)HDR_ADDR)->D_8013C000();
         ((PlayerOvl*)HDR_ADDR)->D_8013C008();
@@ -1495,6 +1509,7 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
         EntityAlucard();
         UpdatePlayerEntities();
     }
+    g_Status.saveName[ULT_HOLDER_ITEM] = holder;
     g_Status.exp = exp;
     D_80137960 = levelNews[0];
     D_80137964 = levelNews[1];

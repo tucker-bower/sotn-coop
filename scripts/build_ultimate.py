@@ -293,6 +293,7 @@ def coop_build(out):
     run("make", "-s", "-C", "mods/co-op/module", f"ROOT={TREE}", env=venv_env())
     run("make", "-s", "-C", "mods/co-op/characters/richter-ps1", f"ROOT={TREE}", env=venv_env(), quiet=True)
     same_symbols(TREE / "build/coop/coop.map", DECOMP / "build/coop/coop.map")
+    run(sys.executable, HERE / "check_fixed_addresses.py", DECOMP / "build/us/dra.map", TREE.parent / "ultimate-dra.map")
     us = TREE / "build/us"
     boot = (TREE / "build/coop/boot.bin").read_bytes()
     for f, src in (("COOP.BIN", "build/coop/COOP.BIN"), ("COOPRIC.BIN", "build/coop/ric/COOPRIC.BIN"),
