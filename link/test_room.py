@@ -25,12 +25,12 @@ from test_malformed import MAILBOX, Memory  # noqa: E402
 CODE = "BAT-7K2Q"
 
 
-def room(kinds, seconds=60, pair_timeout=20, max_players=4, gone=None):
+def room(kinds, seconds=60, pair_timeout=20, max_players=4, gone=None, relay=None):
     """kinds: each player's router. gone: {player: second} when that one's app goes quiet. Returns
     the players as (memory, mailbox, room)."""
     net = Internet()
     stuns = [StunServer(net, 3478), StunServer(net, 19302)]
-    relay = MemoryRelay()
+    relay = relay or MemoryRelay()
     now = [0.0]
 
     def player(n, kind):
@@ -105,6 +105,14 @@ def main():
     seats = [r.me for _, _, r in players]
     check(seats[2] == 1 and sorted(players[0][2].players) == [0, 1],
           f"#339: a seat left silent in the lobby goes to the next joiner ({seats}, {players[0][2].players})")
+
+    # #423: a full room said so every 20 s for as long as the game ran, and used up the host's 250
+    # messages a day on ntfy.sh in under 90 minutes: its next lobby couldn't post its addresses. The
+    # joiner reads the topic's last 10 minutes, so once in 5 minutes is enough.
+    relay = MemoryRelay()
+    room((CONE, CONE), seconds=11 * 60, max_players=2, relay=relay)
+    full = [m for msgs in relay.topics.values() for m in msgs if m.get("role") == "full"]
+    check(1 <= len(full) <= 3, f"#423: a full room says so at most every 5 minutes ({len(full)} in 11 minutes)")
 
     print(f"\n{'all passed' if not failures else f'{len(failures)} FAILED'}")
     return 1 if failures else 0

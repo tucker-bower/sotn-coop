@@ -306,6 +306,43 @@ def familiar_faerie_potion(run, ch):
     run.expect(healed is not None, "it heals", hp=e.read(HP_NOW, "<i"), low=low, hp_max=hp_max)
 
 
+LIFE_APPLE, FREEZE = 0x92, 0x80097420  # ITEM_LIFE_APPLE; g_unkGraphicsStruct.unk28 (the faerie's freeze: 0xFFF)
+ENGINE_STEP, ENGINE_NORMAL = 0x8003C9A4, 1  # g_GameEngineStep
+
+
+@per_character(only="maria")
+def familiar_faerie_life_apple(run, ch):
+    """Report 20261202-135932 (1.4.11): Maria died with the faerie out and a Life Apple, and the game
+    froze for good. The faerie's apple freezes the game (Engine_5, 0xFFF) until she's done, and DRA
+    runs her through it only for Alucard. She's revived where she fell, the apple used, and play goes on."""
+    e, mb = run.emu, mailbox(run)
+    e.write(STATUS, RELIC_ON, "<B", FAERIE_CARD)
+    reload_as(run, mb, ch)
+    mb.command(CMD_ARRIVE, NO3, HALL_ROOM, 1300, 200)
+    wait(run, lambda: (lambda p: p.room_id == HALL_ROOM and p.flags & IN_PLAY and not p.flags & BUSY)(
+        mb.self_presence()), 900, "arrived in the zombie hall")
+    run.step(300)  # (the faerie comes out)
+    e.write(HAND_COUNT + LIFE_APPLE, 1, "<B")
+    e.write(HP_NOW, 1, "<i")
+    for way in ("left", "right") * 4:
+        run.play(walker(way, attack_every=0), 400, until=lambda s: e.read(HP_NOW, "<i") <= 0)
+    run.expect(e.read(HP_NOW, "<i") <= 0, "Maria walks into the zombies and dies")
+    for _ in range(600):  # (the faerie takes 24 frames to notice)
+        run.step(1)
+        if e.read(HP_NOW, "<i") > 0:
+            break
+    state = dict(apples=e.read(HAND_COUNT + LIFE_APPLE, "<B"), hp=e.read(HP_NOW, "<i"),
+                 engine=e.read(ENGINE_STEP, "<i"), freeze=hex(e.read(FREEZE, "<i")))
+    run.expect(state["apples"] == 0, "the faerie uses the Life Apple", **state)
+    run.expect(state["engine"] == ENGINE_NORMAL and state["freeze"] == "0x0", "the game isn't frozen", **state)
+    run.expect(state["hp"] == e.read(HP_MAX, "<i"), "she's revived, at full HP", **state)
+    x = mb.self_presence().x
+    for i in range(120):
+        route.heal(e)  # (the hall's zombies are still about)
+        run.step(1, "right" if i % 60 < 50 else "left")
+    run.expect(mb.self_presence().x != x, "and she can move", x=mb.self_presence().x, was=x)
+
+
 @per_character(only="maria")
 def healing_mail(run, ch):
     """Issue 202 (0.16.3): Healing Mail did nothing for Richter and Maria. Walking in it heals 1 HP
