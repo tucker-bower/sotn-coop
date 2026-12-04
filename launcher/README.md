@@ -51,6 +51,7 @@ The app players run: menus, castles, both games on screen and bug reports.
 | `test_settings.py` | Checks the app's settings, and that PvP and aggro are no longer among them. |
 | `test_ship_lists.py` | The files the app reads are in both the installer's and the APK's lists. |
 | `test_shipped_cores.py` | The emulator cores both builds ship are stamped from the current SwanStation source. |
+| `test_optimized_python.py` | The APK's Python runs with `-OO`: no shipped assert does work, and a game's state saves and loads there (#428). |
 | `update.py` | Updates from GitHub: finds a newer release, downloads and checks its installer, runs it. |
 | `uxdriver.py` | Plays the real app like a person and photographs every screen. |
 | `winmenu.py` | The native Windows menu bar. |

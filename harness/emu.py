@@ -193,14 +193,14 @@ class Emu:
     # --- state
     def save_state(self):
         buf = bytearray(self._session.core.serialize_size())
-        assert self._session.core.serialize(buf), "serialize failed"
+        self._serialize(buf)
         return struct.pack("<Q", self.frame) + bytes(buf)
 
     def keep_state(self, tag):
         """A rolling state for F9 (at most KEPT_STATES, in reused buffers, here in this process):
         sending 12.5 MB through a worker's pipe every 5 s was a visible hitch (issue 23)."""
         buf = self._kept.pop(0)[2] if len(self._kept) == KEPT_STATES else bytearray(self._session.core.serialize_size())
-        assert self._session.core.serialize(buf), "serialize failed"
+        self._serialize(buf)
         self._kept.append((tag, self.frame, buf))
 
     def kept_states(self):
@@ -209,7 +209,13 @@ class Emu:
 
     def load_state(self, blob):
         self.frame = struct.unpack_from("<Q", blob)[0]
-        assert self._session.core.unserialize(blob[8:]), "unserialize failed"
+        if not self._session.core.unserialize(blob[8:]):
+            raise RuntimeError("unserialize failed")
+
+    def _serialize(self, buf):
+        # Never inside an assert: the APK's Python runs with -OO, which drops asserts, call and all (#428)
+        if not self._session.core.serialize(buf):
+            raise RuntimeError("serialize failed")
 
     def save_state_file(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
