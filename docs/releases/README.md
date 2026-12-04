@@ -19,6 +19,7 @@ Release notes for the versions we've published.
 | `v1.5.2.md` | 1.5.1, plus: two Alucards' wolves turn on their own; online, a partner's spell voice plays once. |
 | `v1.5.3.md` | 1.5.2, plus: Richter's and Maria's faerie Life Apple no longer freezes the game; long sessions no longer stop new rooms from being found. |
 | `v1.5.4.md` | 1.5.3, and SOTN Ultimate's skip, settings, Holder and sprint working with co-op. |
+| `v1.5.5.md` | Android: savestates (moments, test castles, boss rush, bug reports) are no longer empty. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
