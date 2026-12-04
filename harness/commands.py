@@ -22,7 +22,7 @@ for _f in sorted((ROOT / "link").glob("test_*.py")):  # the NAT matrix and route
 COMMANDS["patcher_round_trip"] = ([str(ROOT / "patcher" / "test_patcher.py")], {})
 COMMANDS["patcher_layer"] = ([str(ROOT / "patcher" / "test_layer.py")], {})
 COMMANDS["patcher_modded"] = ([str(ROOT / "patcher" / "test_modded.py")], {})
-# No fixed DRA address in our code points at something SOTN Ultimate moved (D242): its maps, no game
+# No fixed DRA address in our code points at something SOTN Ultimate moved (D243): its maps, no game
 COMMANDS["sotn_ultimate_fixed_addresses"] = ([str(ROOT / "scripts" / "check_fixed_addresses.py")], {})
 for _flow in UI_FLOWS:
     COMMANDS["ui_" + _flow] = ([str(ROOT / "launcher" / "uxdriver.py"), _flow, "--out", "{out}"], {})
@@ -57,3 +57,4 @@ from scenario import FULL_ONLY  # noqa: E402
 
 FULL_ONLY.add("ui_sotn_ultimate")
 FULL_ONLY.add("patcher_round_trip")  # D241: the patch is no game data, and makes our disc: each release, not each PR
+FULL_ONLY.add("patcher_modded")  # the shipped hacks are no game data: 0 catches in 76 runs, each release (as D241's round trip)

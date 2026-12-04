@@ -24,7 +24,7 @@ Everything between a running game and its partner: the mailbox, netcode and conn
 | `test_layout.py` | Checks `mailbox.py`'s offsets, constants and sizes against `module/link.h`. |
 | `test_backlog.py` | Events to a partner who isn't there: the host's sending stays flat after the partner leaves, a solo castle keeps none, and an outage loses none (issue 223). |
 | `test_malformed.py` | Sends two linked hosts what a partner's game never would: no packet stops a host's frame or fills its memory. |
-| `test_room.py` | 3 and 4 players from one room code (M17): seated in turn, every guest pair linked directly where the routers allow, and through player 0 where they don't. |
+| `test_room.py` | 3 and 4 players from one room code (M17): seated in turn, every guest pair linked directly where the routers allow, and through player 0 where they don't; a full room tells joiners so, without using up the relay's daily limit. |
 | `test_three.py` | Three games linked in pairs (M17): each sees both others in its own partner slot, and events, sprites and weapon copies reach the right one; again with one pair going through player 0. |
 | `test_portmap.py` | Checks `portmap.py` against fake routers. |
 | `test_tls.py` | HTTPS trust without the system's roots, the relay's failure causes, and its backoff (issue 351). |

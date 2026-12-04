@@ -30,7 +30,11 @@ void FlushCache(void);           // main.exe (PsyQ)
 void AluInit(void);              // DRA
 void DestroyEntity(Entity* e);   // DRA
 extern s16 D_800AC958[];         // DRA: the x of each of F_GAME's 32 strips (src/dra/cd.c)
-extern s32 D_800ACF74;           // DRA (71830.c, static): linked from dra.elf (Makefile DRA_STATICS)
+
+// DRA data SOTN Ultimate's build moved (its 692E8.c-71830.c data is 0xB0 lower): by symbol, so
+// each build's own. 71830.c's two statics, D_800ACF74 and g_AlucardChairSleepTimer, are the 8
+// bytes before D_800ACF7C, in both.
+extern s32 D_800ACDF8, D_800ACE44, D_800ACF7C[], D_800B08CC[], D_8013AEBC[]; // DRA
 
 // Everything that is "the player" (the other project's list, checked against the decomp).
 typedef struct {
@@ -42,7 +46,7 @@ static const Region s_Regions[] = {
     {0x80072BD0, 0x3D0},                // g_Player
     {0x80137FB4, 0x80138454 - 0x80137FB4}, // DRA's player statics
     {0x80097D1C, 0x280},                // g_PlayerDraw[16]
-    {(u32)&D_800ACF74, 8},              // D_800ACF74, g_AlucardChairSleepTimer (statics: Ultimate moved them)
+    {(u32)D_800ACF7C - 8, 8},           // D_800ACF74, g_AlucardChairSleepTimer
     {0x8013B5E8, 4},                    // knockback invincibility, HUD HP delay
     {STATUS_A, STATUS_A_SIZE},          // g_Status: spellsLearnt .. statsTotal (the partner's: PutStatus)
     {STATUS_B, STATUS_B_SIZE},          // g_Status: subWeapon .. elements
@@ -59,13 +63,20 @@ static const Region s_Regions[] = {
     {0x8013AECC, 0x4},                  // D_8013AECC
     {0x8013AEE4, 0x4},                  // D_8013AEE4
     {STATUS_B - 4, 0x4},                // g_Status.D_80097BF8 (bit 0: no MP back), between the two ranges
+    // The wolf's own state (wolfForm.c: its step, timers and tail helpers) and his extents, and
+    // 692E8.c's: Dark Metamorphosis's last timer, the pain voice's wait, the stone wiggle. With two
+    // Alucards, one wolf's turn turned the other (report 20261201-205648).
+    {(u32)D_800B08CC, 0x58},            // D_800B08CC[6], D_800B0914-D_800B0920
+    {(u32)D_8013AEBC, 0x10},            // D_8013AEBC[4]
+    {(u32)&D_800ACDF8, 0x8},            // D_800ACDF8, D_800ACDFC
+    {(u32)&D_800ACE44, 0x4},            // D_800ACE44
     // SOTN Ultimate's g_GodspeedTapTimer (its dra.map): a second walk start within its 12 frames is a
-    // God Speed sprint, so a partner's first step and this player's were one double tap (D242). On
+    // God Speed sprint, so a partner's first step and this player's were one double tap (D243). On
     // retail it's g_DebugFreeze, which nothing sets: swapping it changes nothing.
     {0x801362AC, 0x4}, // both maps: Ultimate's g_GodspeedTapTimer, retail's g_DebugFreeze
 };
 #define BODY_SIZE (64 * 0xBC + 0x3D0 + (0x80138454 - 0x80137FB4) + 0x280 + 8 + 4 + STATUS_A_SIZE + 0x34 + 0x30 + 0x40 + 0x40 + \
-                   0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4 + 0x4)
+                   0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4 + 0x58 + 0x10 + 0x8 + 0x4 + 0x4)
 
 // A partner who runs its own player code (Richter, Maria), or an Alucard partner in their game:
 // what DRA reads at 0x8013C000 (g_PlOvl: the update functions, then the body's sprite table, which
@@ -122,6 +133,7 @@ static Body* B = s_Bodies;
 static s32 s_K; // B's partner
 static bool s_BodiesSet;
 // Each body's rollback (RollFrame, below)
+#define ROLL_OWED 12
 typedef struct {
     bool on;
     u32 s;  // the last frame the body ran
@@ -130,6 +142,8 @@ typedef struct {
     s16 driftFrames;
     s16 drawX, drawY;   // a rollback's correction, still to slide out: drawn this far from the body
     s16 shiftX, shiftY; // its primitives were moved this much for the game's pass (DrawShift)
+    u16 owedId[ROLL_OWED];    // sounds heard in frames a rollback undid (0xFFFF: none), and the
+    u32 owedUntil[ROLL_OWED]; // last their run again may ask for them (Owe, SfxAgain)
 } Roll;
 static Roll s_Roll[COOP_PARTNERS];
 
@@ -428,10 +442,9 @@ static s16 s_CmdPos;
 extern s16 g_SoundCommandRingBufferWritePos;  // DRA
 extern s16 g_SoundCommandRingBuffer[0x100];  // DRA
 
-static bool s_Again; // the body's frame was run again (rollback, Run): its sounds were heard
 // Rollback (Slippi's sound log): each frame run keeps the sounds it asked for. Run again after a
-// wrong guess, a frame's sounds that were heard the first time are dropped, and the ones the right
-// buttons brought (a swing the guess missed) play.
+// wrong guess, the sounds the undone frames played were heard: the run again's first ask for each
+// is dropped (Owe), and the ones the right buttons brought (a swing the guess missed) play.
 #define ROLL_SFX 6
 typedef struct {
     u8 n;
@@ -439,9 +452,10 @@ typedef struct {
     u16 ids[ROLL_SFX];
 } SfxLog;
 static SfxLog* s_SfxLog; // the frame being run's (NULL: not rolling)
+static u32 s_SfxFrame;   // and its frame
 
 static void SfxAgain(void) {
-    SfxLog old = *s_SfxLog;
+    Roll* R = &s_Roll[s_K];
     s16 pos, to = s_SfxPos;
     s32 i;
     u16 id;
@@ -452,10 +466,12 @@ static void SfxAgain(void) {
         if (s_SfxLog->n < ROLL_SFX) {
             s_SfxLog->ids[s_SfxLog->n++] = id;
         }
-        for (i = 0; i < old.n && old.ids[i] != id; i++) {
+        // Heard before the rollback, on whichever frame its run again asks for it: a guess can
+        // move a cast a frame or two (report 20261201-204918: a spell's voice, several times).
+        for (i = 0; i < ROLL_OWED && !(R->owedId[i] == id && (s32)(s_SfxFrame - R->owedUntil[i]) <= 0); i++) {
         }
-        if (s_Again && i < old.n) {
-            old.ids[i] = 0xFFFF; // heard: each heard once
+        if (i < ROLL_OWED) {
+            R->owedId[i] = 0xFFFF; // each heard once
             continue;
         }
         g_SfxRingBuffer[to] = g_SfxRingBuffer[pos];
@@ -465,7 +481,6 @@ static void SfxAgain(void) {
         g_SfxRingBuffer[pos].sndId = 0;
     }
     g_sfxRingBufferWritePos = to;
-    s_Again = false;
 }
 
 // A partner's sound from a bank this game's sound memory holds for its own player (VAB 1: the
@@ -525,7 +540,6 @@ static void PartnerSounds(void) {
     if (s_SfxLog) {
         SfxAgain();
     }
-    s_Again = false;
     for (pos = s_SfxPos; pos != g_sfxRingBufferWritePos; pos = (pos + 1) & 0xFF) {
         it = &g_SfxRingBuffer[pos];
         vol = it->sndVol == 0xFFFF ? 0x7F : it->sndVol;
@@ -1433,7 +1447,7 @@ static void Pull(const CoopPresence* p) {
 }
 
 // One frame of the body's own code on these buttons (swapped in). again: a frame it ran before,
-// run again from a rollback (its sounds were heard then: SwapOut drops them).
+// run again from a rollback (its sounds were heard then: SwapOut drops them, Owe).
 extern s32 D_80137960, D_80137964, D_80137968; // DRA (5D5BC.c): LEVEL UP news still to show
 #define ULT_HOLDER_ITEM 10 // g_Status.saveName[10]: SOTN Ultimate's Holder item (its MOD_HOLDER_ITEM)
 static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
@@ -1497,7 +1511,7 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     D_80137960 = D_80137964 = D_80137968 = 0;
     // SOTN Ultimate's Holder (its third hand, in g_Status.saveName[10], outside the status the body
     // swaps): on the partner's tap of its button, the body would use this game's Holder item, and
-    // take it from this player's inventory. The body has none: its own game uses it (D242).
+    // take it from this player's inventory. The body has none: its own game uses it (D243).
     holder = g_Status.saveName[ULT_HOLDER_ITEM];
     if (g_CoopLink.build == BUILD_ULTIMATE) {
         g_Status.saveName[ULT_HOLDER_ITEM] = 0;
@@ -1524,7 +1538,6 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     g_pads[0] = pad0;
     g_CoopOptions = options;
     B->bodyDied = (g_Player.status & PLAYER_STATUS_DEAD) && !(p->flags & PRESENCE_DEAD);
-    s_Again = again;
 }
 
 // --- Rollback (#86, design/rollback.md). Online, the host writes the partner's buttons by frame as
@@ -1663,6 +1676,27 @@ static bool Restore(u32 f) {
     return true;
 }
 
+// Rolled back to frame f from s: the sounds frames f..s played were heard, and are owed to their
+// runs again (SfxAgain) until a guess's moved frames can't still bring them.
+static void Owe(u32 f, u32 s) {
+    Roll* R = &s_Roll[s_K];
+    const RollSnap* r;
+    s32 i, k = 0;
+
+    for (; (s32)(f - s) <= 0; f++) {
+        r = &ROLL_RING(s_K)[f % ROLL_FRAMES];
+        for (i = 0; r->frame == f && i < r->sfx.n; i++) {
+            for (; k < ROLL_OWED && R->owedId[k] != 0xFFFF && (s32)(f - R->owedUntil[k]) <= 0; k++) {
+            }
+            if (k == ROLL_OWED) {
+                return;
+            }
+            R->owedId[k] = r->sfx.ids[i];
+            R->owedUntil[k++] = s + ROLL_LEAD;
+        }
+    }
+}
+
 // Partner k's buttons for frame f: those that came, or a guess (the newest before it that came).
 static bool PadKnown(volatile CoopRollIn* in, u32 f) {
     s32 back = in->newest - f;
@@ -1799,6 +1833,9 @@ static void RollFrame(const CoopPresence* p, s32 hit) {
         R->hit = 0;
         R->driftFrames = 0;
         R->drawX = R->drawY = 0;
+        for (f = 0; f < ROLL_OWED; f++) {
+            R->owedId[f] = 0xFFFF;
+        }
     }
     if ((s32)(T - R->s) < 0) {
         T = R->s; // never back: it holds still until the partner's frames catch up
@@ -1819,6 +1856,7 @@ static void RollFrame(const CoopPresence* p, s32 hit) {
             continue;
         }
         if (Restore(f)) {
+            Owe(f, oldS);
             R->s = f - 1;
             rewound = true;
             g_CoopRollRewinds++;
@@ -1848,9 +1886,7 @@ static void RollFrame(const CoopPresence* p, s32 hit) {
         g_CoopBodyHits += h && (!again || ROLL_RING(s_K)[f % ROLL_FRAMES].hit != h);
         Keep(f, pad, guessed, h);
         s_SfxLog = &ROLL_RING(s_K)[f % ROLL_FRAMES].sfx;
-        if (!again) {
-            s_SfxLog->n = 0; // a new frame: nothing heard of it yet
-        }
+        s_SfxFrame = f;
         if ((s32)(f - R->lo) >= ROLL_FRAMES) {
             R->lo = f - ROLL_FRAMES + 1;
         }
@@ -1876,7 +1912,6 @@ static void RollFrame(const CoopPresence* p, s32 hit) {
     }
     if (!drawn) {
         g_CoopRollBehind += R->s != T;
-        s_Again = false;
         SwapIn();
         Draw();
         SwapOut();

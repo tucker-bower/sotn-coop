@@ -58,7 +58,7 @@ In every option, co-op is compiled into Ultimate's build. We keep a branch of Ul
 The layering we use for ASS and the randomizer, a three-way merge of sectors, can't work here. Co-op changes 36 instruction words at DRA's retail addresses, and Ultimate's DRA has its code moved.
 
 ## Where Ultimate's features and ours overlap
-As built (D239, D242). Each row's test is in `harness/session_ultimate.py`.
+As built (D239, D243). Each row's test is in `harness/session_ultimate.py`.
 
 | Area | Ultimate | In co-op | Test |
 |---|---|---|---|
@@ -69,7 +69,7 @@ As built (D239, D242). Each row's test is in `harness/session_ultimate.py`.
 | Richter's and the Marias' modes | Their own pause menu, buttons, costume or version, open castle | Not used: co-op's world is Alucard's (D239); the lobby's characters play in it | (open question to Tucker) |
 | Holder (third hand, L2) | Saturn balance, Alucard | The body never uses it (it took the player's item); with Spells on triggers, L2 alone still uses it | `sotn_ultimate_holder_and_triggers` |
 | God Speed sprint | A second step within 12 frames | Its tap timer is each body's own (two players' single steps were a double tap) | `sotn_ultimate_sprint_on_partner` |
-| DRA's data | Moved (220 variables) | The module and the Marias find what they use by name (D242) | `sotn_ultimate_richter_and_ultimate_maria` (her HUD icons) |
+| DRA's data | Moved (220 variables) | The module and the Marias find what they use by name (D243) | `sotn_ultimate_richter_and_ultimate_maria` (her HUD icons) |
 | Familiars | The Sprite and the Nose Devil | Drawn and synced like the rest | `sotn_ultimate_sprite_on_partner` |
 | Its own areas | Four, with their own boss and warp room | Shared rooms, finds, map teleport, widescreen | `_garden_together`, `_hell_garden_together`, `_teleport_into_garden`, `_widescreen_own_areas` |
 

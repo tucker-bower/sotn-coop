@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that no fixed DRA address in our code points at something SOTN Ultimate moved (D242).
+"""Checks that no fixed DRA address in our code points at something SOTN Ultimate moved (D243).
 
     check_fixed_addresses.py [retail-dra.map ultimate-dra.map]
 

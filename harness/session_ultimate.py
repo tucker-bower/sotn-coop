@@ -234,7 +234,7 @@ def sotn_ultimate_coop_richter_and_maria(run):
 def sotn_ultimate_richter_and_ultimate_maria(run):
     """Ultimate Richter and Ultimate Maria on Ultimate's disc: Richter is its own RIC2.BIN (the
     Saturn's coat), Maria the PSP Maria built for its game. Her HUD's sub-weapon icons go into DRA's
-    g_ricSubwpnIcons where Ultimate's DRA has it (mar2.c: D242, Ultimate moved it), so they're hers."""
+    g_ricSubwpnIcons where Ultimate's DRA has it (mar2.c: D243, Ultimate moved it), so they're hers."""
     characters_play(run, (5, 3))
     icons = struct.unpack("<8i", run.s.b.read_bytes(RIC_ICONS_ULTIMATE, 32))
     run.expect(icons != RICHTER_ICONS, "her HUD's sub-weapon icons are hers, not Richter's", icons=icons)
@@ -406,7 +406,7 @@ def sotn_ultimate_hell_garden_together(run):
     run.expect(a.mailbox("partner_presence").room == b.mailbox("self_presence").room, "each sees the other in the room")
 
 
-# --- Where Ultimate and co-op touch the same thing (design/ultimate-coop.md "Overlaps", D242)
+# --- Where Ultimate and co-op touch the same thing (design/ultimate-coop.md "Overlaps", D243)
 
 SYSOPT_MAGIC_AT, SYSOPT_MAGIC = 0x8016DBF0, 0x80170000  # its game_mod.h MOD_SYSOPT_ADDR, MOD_SYSOPT_MAGIC
 MENU_NAV, MENU_STEP_SYSTEM = 0x8003C9A8, 0x101  # g_MenuNavigation (cursorMain; cursorSettings at 0x38), menu.h
@@ -472,7 +472,7 @@ def _scene_ends(run, games, limit):
 @session_scenario(starts=("entrance", "entrance"), discs=ULT)
 def sotn_ultimate_scene_skip_together(run):
     """In a scene both players watch, Start is co-op's vote (#107), and on Ultimate's disc, once both
-    have voted, the game's own skip ends it in both games (arrive.c EveryoneSkips, D242): one vote
+    have voted, the game's own skip ends it in both games (arrive.c EveryoneSkips, D243): one vote
     leaves it running, the second ends it in a few seconds, and the castle flags it set match."""
     from link.mailbox import CUTSCENE
     from session_m5 import wait_pulled

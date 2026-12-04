@@ -94,6 +94,10 @@ def pair_code(code, a, b):
 
 log = logging.getLogger(__name__)
 FULL_GRACE_S = 10  # the room has been full this long before it says so (#332)
+# ...and says it again this often, for as long as it's full (#423): every 20 s used up ntfy.sh's 250
+# messages a day per IP in under 90 minutes, and then the host's next lobby couldn't post. A joiner
+# reads the topic's last 10 minutes (connect.NtfyRelay), so it still hears the last one at once.
+FULL_REPUBLISH_S = 300
 SEAT_SILENT_S = 5.0  # in the lobby, a seated joiner not heard for this long gives its seat back (#339)
 
 
@@ -145,7 +149,7 @@ class Room:
         """#332: every seat taken (the castle's Max players, D221): say so on the room's relay topic
         now and then, so a joiner with the code hears "The room is full" rather than waiting. A seat
         that opens again posts a host message, newer, which the joiner takes instead."""
-        from .connect import REPUBLISH_S, default_relay, room_token, room_topic
+        from .connect import default_relay, room_token, room_topic
         clock = next(iter(self.hosts.values())).transport.clock
         now = clock()
         if self._full_since is None:
@@ -154,7 +158,7 @@ class Room:
         # (ui_online under load). By FULL_GRACE_S it has heard this host, and a third still hears it soon.
         if now - self._full_since < FULL_GRACE_S:
             return
-        if self._full_said is not None and now - self._full_said < REPUBLISH_S:
+        if self._full_said is not None and now - self._full_said < FULL_REPUBLISH_S:
             return
         self._full_said = now
         if self._relay is None:

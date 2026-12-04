@@ -463,3 +463,48 @@ def level_up_freeze_lifts_alucard_and_alucard(run):
 
 
 FREEZE_GRACE_FRAMES = 30  # module/character.c FREEZE_GRACE
+
+
+RELICS_AT, SOUL_OF_WOLF, SOUL_OF_BAT, RELIC_ON = 0x80097964, 4, 0, 3  # g_Status.relics (include/game.h)
+STEP, FACING = 0x2C, 0x14  # Entity.step, Entity.facingLeft
+MORPH_WOLF = 24  # include/player_steps.h
+
+
+def _forms_hall(run):
+    """Both Alucards in the hall with Soul of Wolf and Soul of Bat, B beside A."""
+    from session_shared import into_hall
+    into_hall(run)
+    for g in (run.s.a, run.s.b):
+        g.write(RELICS_AT + SOUL_OF_WOLF, RELIC_ON, "<B")
+        g.write(RELICS_AT + SOUL_OF_BAT, RELIC_ON, "<B")
+    run.step(30)
+
+
+def _form(g, at):
+    return g.read(at, "<H", STEP), g.read(at, "<H", FACING)
+
+
+@session_scenario()
+def partner_wolf_turns_alone_alucard_and_alucard(run):
+    """Report 20261201-205648 (1.4.11, online): "with both players as a wolf, if one turns the other
+    turns as well if both are moving". Both games' Alucards turn into wolves and run right; B turns
+    left and runs on. A's wolf still faces right, and A's body of B faces left."""
+    from module import symbols
+    a, b = run.s.a, run.s.b
+    _forms_hall(run)
+    run.step(3, ("r2", "r2"))
+    run.step(60)
+    body = symbols()["g_CoopSpikeBody"]
+    run.expect(_form(a, a.addr("g_Entities"))[0] == MORPH_WOLF and _form(b, b.addr("g_Entities"))[0] == MORPH_WOLF,
+               "both are wolves", a=_form(a, a.addr("g_Entities")), b=_form(b, b.addr("g_Entities")))
+    run.step(40, ("right", "right"))
+    run.expect(_form(a, a.addr("g_Entities"))[1] == 0, "A's wolf runs right", a=_form(a, a.addr("g_Entities")))
+    turned = []
+    for t in range(60):
+        run.step(1, ("right", "left"))
+        turned.append((_form(a, a.addr("g_Entities")), _form(b, b.addr("g_Entities")), _form(a, body)))
+    run.expect(all(x[0][1] == 0 for x in turned[10:]), "A's wolf, still running right, faces right",
+               frames=turned[::6])
+    run.expect(turned[-1][1][1] == 1, "B's wolf turned left", b=turned[-1][1])
+    run.expect(turned[-1][2][1] == 1, "A's body of B faces left", body=turned[-1][2])
+

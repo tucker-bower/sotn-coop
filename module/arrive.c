@@ -416,6 +416,35 @@ static bool FairyRevive(void) {
     return true;
 }
 
+// Richter's or Maria's own faerie with a Life Apple (#422): she takes it and freezes the game
+// (Engine_5, unk28 0xFFF) until her revive ends the freeze. DRA runs the player and the faerie in
+// that freeze only for Alucard (src/dra/5087C.c, case 0x5), so for them it was frozen for good. The
+// apple's paid: revived where they fell, as Alucard is, and the faerie goes back to following, as
+// her own revive ends (src/servant/tt_002/faerie.c, UpdateServantUseLifeApple).
+#define FREEZE_FAERIE_APPLE 0xFFF
+#define FAERIE_DEFAULT_MODE 0xD1   // FAERIE_MODE_DEFAULT_UPDATE: SERVANT_ID(1)
+#define FAERIE_LIFE_APPLE_MODE 0xD2 // FAERIE_MODE_USE_LIFE_APPLE
+static bool OwnFaerieRevive(void) {
+    s32 i;
+
+    if (CharacterLoaded() == CHAR_ALUCARD || g_GameState != Game_Play || g_StageId == STAGE_ST0 ||
+        g_GameEngineStep != Engine_5 || g_unkGraphicsStruct.unk28 != FREEZE_FAERIE_APPLE) {
+        return false;
+    }
+    for (i = 4; i < 8; i++) { // the familiar's slots (DRA's func_8011A870)
+        if (g_Entities[i].entityId == FAERIE_LIFE_APPLE_MODE) {
+            g_Entities[i].entityId = FAERIE_DEFAULT_MODE;
+            g_Entities[i].step = 0;
+        }
+    }
+    g_unkGraphicsStruct.unk28 = 0;
+    s_DeathFade = 0;
+    Revive();
+    TeleportIn();
+    CoopMessage("Your faerie revived you");
+    return true;
+}
+
 static void Revive(void) {
     g_Status.hp = g_Status.hpMax;
     g_Status.mp = g_Status.mpMax;
@@ -430,6 +459,9 @@ static void Revive(void) {
 static bool DeathUpdate(void) {
     const CoopPresence* p = FOCUS;
 
+    if (OwnFaerieRevive()) {
+        return true;
+    }
     if (g_GameState != Game_Play || g_GameEngineStep != Engine_10 ||
         g_MenuStep != MENU_STEP_INIT) {
         s_WaitingForHost = false;
@@ -776,7 +808,7 @@ static void CutsceneTrack(void) {
 // SOTN Ultimate lets Start skip any scene (its MOD_SKIP_ANY_CUTSCENE: every scene's seen bit is set),
 // running the rest of the script fast, so the scene's results stay. There, once every player in the
 // scene has asked (the launchers' rule: link/mailbox.py scene_speed), this game's Start is given
-// back every few frames until the game's own skip ends the scene (D242).
+// back every few frames until the game's own skip ends the scene (D243).
 #define SKIP_EVERY 8 // frames between the Starts given back: a scene reads it only at some of its steps
 static bool s_SkipVote, s_SkipNoted;
 static u16 s_SkipFrames;

@@ -84,7 +84,7 @@ static const u16 s_Faces[4] = {PAD_SQUARE, PAD_CIRCLE, PAD_CROSS, PAD_TRIANGLE};
 // SOTN Ultimate's third hand, the Holder (Saturn balance, Alucard), is used on a tap of L2 (its
 // button config row 8, L2 unless the player moved it), which this takes. So while it holds an item,
 // L2 pressed and let go within LONE_TAP frames with no face button is given to the game as one frame
-// of L2, on the release: L2 alone uses the Holder, L2 with a face button casts (D242).
+// of L2, on the release: L2 alone uses the Holder, L2 with a face button casts (D243).
 #define ULT_PS1_BALANCE 0x40 // its choice byte (g_Status.saveName[11]): MOD_FLAG_PS1_BALANCE
 #define ULT_HOLDER_ITEM 10   // g_Status.saveName[10]: the Holder's item (its MOD_HOLDER_ITEM)
 #define LONE_TAP 15

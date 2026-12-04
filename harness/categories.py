@@ -105,7 +105,7 @@ EVERYDAY = {
     "prologue_skipped_when_partner_in_castle", "finds_caught_up_after_older_save",
     # other characters and their gear
     "bat_carry_alucard", "boss_arena_edge_richter_and_maria", "boss_life_up_once_alucard_and_richter", "damage_rate_richter", "shared_room_elevator_richter_and_alucard", "shared_room_lift_on_lag_alucard_and_richter",
-    "familiar_faerie_potion_richter", "familiar_graphics_maria", "hit_shows_its_number_maria",
+    "familiar_faerie_life_apple_maria", "familiar_faerie_potion_richter", "familiar_graphics_maria", "hit_shows_its_number_maria",
     "in_the_castle_maria", "in_the_castle_richter", "level_up_stats_maria", "maria_owl_with_a_weapon_in_hand",
     "maria_scene_richter_on_the_throne", "mist_step_never_stuck_maria",
     "partner_body_alucard_and_saturn_maria", "partner_graphics_stay_in_their_bank_richter_and_maria",
@@ -129,12 +129,13 @@ EVERYDAY = {
     "netplay_partner_swings_on_time_richter_and_alucard", "partner_sounds_alucard_and_richter", "music_mute_no_clicks", "partner_eats_food_alucard_and_alucard", "level_up_freeze_lifts_alucard_and_alucard",
     "ultimate_richter_familiar_card_stays_off",
     "partner_body_draws_its_own_pose_alucard_and_alucard", "ultimate_richter_keeps_his_colours_with_a_weapon",
+    "partner_wolf_turns_alone_alucard_and_alucard", "netplay_partner_spell_voice_once_alucard_and_alucard",
     # rules and pvp
     "pvp_death", "pvp_off", "pvp_spawn_protection", "rules_reach_the_game",
     # launcher and mods
     "launcher_castles", "launcher_crash_window", "launcher_library", "launcher_one_folder", "launcher_report",
     "launcher_rules", "launcher_screens_fit", "launcher_settings", "launcher_ship_lists", "launcher_shipped_cores", "launcher_ui",
-    "launcher_update", "patcher_layer", "patcher_modded",
+    "launcher_update", "patcher_layer",
     "ui_couch", "ui_menus", "ui_randomizer", "ui_startup",
     # rooms and widescreen
     "guest_gets_hurt", "guest_takes_heart", "mixed_soak_short", "no_effect_on_play",
