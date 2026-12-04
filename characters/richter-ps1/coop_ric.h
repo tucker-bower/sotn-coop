@@ -20,6 +20,7 @@ extern unsigned int g_CoopOptions; // included before game.h: no u32 yet
 struct Entity;
 int CoopRicAttack(struct Entity* entity, int id, int attack); // coop_ric.c
 int CoopRicHeartCost(int cost); // coop_ric.c: the Heart Broach (#202)
+int CoopRicDiveKick(void); // coop_ric.c: his dive kick (#433), from RicMain
 // The number of HP a hit took, over the player as Alucard's (#171): the module makes the entity with
 // this id, and the player's entity loop runs DRA's code for it (g_CoopNumberEntity, coop_player.ld).
 #define COOP_ENT_NUMBER 0xCF

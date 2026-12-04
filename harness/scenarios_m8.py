@@ -584,6 +584,95 @@ NO1, TELESCOPE_ROOM, TELESCOPE_X, TELESCOPE_Y = 0x01, 24, 339, 160  # the Outer 
 STR_TOTAL = 0x80097BD8  # g_Status.statsTotal[STAT_STR]
 
 
+POWER_OF_WOLF = 5  # RELIC_POWER_OF_WOLF
+PL_S_CROUCH, PL_S_JUMP, PL_S_SLIDE_KICK = 2, 4, 26  # src/ric/ric.h: his steps
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def richter_dive_kick(run):
+    """#433: with Power of Wolf, Richter's ↓ + ✕ in the air is a dive kick, as Maria's: his slide
+    kick's pose and hit, straight down at 6 px a frame. Without the relic it does nothing; ✕ alone is
+    still his extra jump; the kick hurts an enemy it meets, and bounces him back up."""
+    import struct
+    e, mb = run.emu, mailbox(run)
+    reload_as(run, mb, CHAR_RICHTER)
+    run.step(30)
+    start = e.save_state()  # the entrance: no enemy near
+
+    def state():
+        raw = e.read_bytes("g_Entities", 0x30)
+        vy = struct.unpack_from("<i", raw, 0x0C)[0]
+        step, step_s = struct.unpack_from("<HH", raw, 0x2C)
+        return step, step_s, vy
+
+    def dive(relics, press="down+cross", frames=40):
+        """A standing jump, ✕ held 6 frames, then `press` near its top: the steps and speeds seen."""
+        e.load_state(start)
+        for r in relics:
+            e.write(STATUS, RELIC_ON, "<B", r)
+        run.step(2)
+        run.step(6, "cross")
+        run.step(10)
+        seen = []
+        run.step(1, press)
+        for _ in range(frames):
+            seen.append(state())
+            run.step(1, "down" if "down" in press else "")
+        return seen
+
+    without = dive(())
+    run.expect(not any(st in (PL_S_SLIDE_KICK, 10) for st, _, _ in without), "without Power of Wolf, ↓ + ✕ in the air does nothing",
+               steps=sorted({st for st, _, _ in without}))
+    kicked = dive((POWER_OF_WOLF,))
+    diving = [(st, ss, vy) for st, ss, vy in kicked if st == PL_S_SLIDE_KICK]
+    run.expect(diving and all(ss == 1 and vy == 6 << 16 for _, ss, vy in diving),
+               "with it, he dives: his kick, straight down at 6 px a frame", first=kicked[:4])
+    run.expect(kicked[-1][0] == PL_S_CROUCH, "and lands crouching", last=kicked[-1])
+    jumped = dive((POWER_OF_WOLF, LEAP_STONE), press="cross", frames=8)
+    run.expect(jumped[0][0] == PL_S_JUMP and jumped[0][2] < 0, "✕ alone is still his extra jump", first=jumped[:3])
+
+    # the bounce, in the hall (its zombies): the toughest put on the kick while it dives (pin_target's way)
+    e.load_state(start)
+    mb.command(CMD_ARRIVE, NO3, HALL_ROOM, 700, 200)
+    wait(run, lambda: (lambda p: p.room_id == HALL_ROOM and p.flags & IN_PLAY and not p.flags & BUSY)(
+        mb.self_presence()), 900, "arrived in the hall")
+    run.step(90)
+    e.write(STATUS, RELIC_ON, "<B", POWER_OF_WOLF)
+    run.step(2)
+    run.step(6, "cross")
+    run.step(10)
+    run.step(1, "down+cross")
+    run.step(1, "down")
+    raw = e.read_bytes("g_Entities", 0xBC * 256)
+    kick = next((s * 0xBC for s in range(4, 64) if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0]
+                 and raw[s * 0xBC + 0x46] and struct.unpack_from("<H", raw, s * 0xBC + 0x3C)[0]), None)
+    foes = [(struct.unpack_from("<h", raw, t * 0xBC + 0x3E)[0], t) for t in range(64, 256)
+            if struct.unpack_from("<H", raw, t * 0xBC + 0x26)[0] and 0 < struct.unpack_from("<h", raw, t * 0xBC + 0x3E)[0] < 32767]
+    run.expect(kick is not None and foes, "the kick has a live hitbox, and the hall has an enemy", foes=len(foes))
+    t = max(foes)[1] * 0xBC
+    hp0 = struct.unpack_from("<h", raw, t + 0x3E)[0]
+    bounced = None
+    for i in range(20):
+        raw = e.read_bytes("g_Entities", 0xBC * 256)
+        offx, offy = struct.unpack_from("<hh", raw, kick + 0x10)
+        facing = raw[kick + 0x14]
+        kx, ky = struct.unpack_from("<h", raw, kick + 2)[0], struct.unpack_from("<h", raw, kick + 6)[0]
+        tox, toy = struct.unpack_from("<hh", raw, t + 0x10)
+        e.write("g_Entities", kx + (-offx if facing else offx) - tox, "<h", t + 2)
+        e.write("g_Entities", ky + offy - toy, "<h", t + 6)
+        run.step(1, "down")
+        st, ss, vy = state()
+        if st == PL_S_JUMP and vy < 0:
+            bounced = (i, vy)
+            break
+    hp1 = e.read("g_Entities", "<h", t + 0x3E)
+    run.expect(hp1 < hp0, "the kick hurts the enemy it meets", hp=(hp0, hp1))
+    run.expect(bounced is not None, "and bounces him back up", bounced=bounced, now=state())
+    from coop_env import TOOLS
+    (TOOLS["out"] / run.name).mkdir(parents=True, exist_ok=True)
+    e.screenshot().save(TOOLS["out"] / run.name / "bounce.png")
+
+
 @scenario(start="entrance", disc=COOP_DISC)
 def richter_backflips_turn(run):
     """#198 and #199: with Soul of Bat, Richter's chained backflips go the way the player holds,

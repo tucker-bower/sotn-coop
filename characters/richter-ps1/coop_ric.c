@@ -94,3 +94,66 @@ s32 CoopRicAttack(Entity* entity, s32 id, s32 attack) {
     }
     return attack;
 }
+
+// His dive kick (#433): with Power of Wolf, ↓ + ✕ in the air, as Maria's (src/maria pl_steps.c,
+// MarStepJump's 0x70). He has no dive kick of his own, so it's his slide kick's step, pose and hit
+// entity (BP_31: func_80160D2C, which lives while he's in PL_S_SLIDE_KICK), with step_s 1 for the
+// dive, and Maria's numbers: down at 6, forward at 4.5 if a direction is held, and on a hit a bounce
+// up at 4.25 (a full jump while ✕ is held). RicMain calls this before the step's own code, for
+// PL_S_JUMP, PL_S_FALL and PL_S_SLIDE_KICK: true when it ran the step itself.
+#define DIVE_KICK 1 // PLAYER.step_s in PL_S_SLIDE_KICK: a dive kick (his slide kick's is 0)
+void RicSetStep(s16 step);
+void RicSetJump(void);
+void func_8015CC28(void);
+
+static void DiveKickStart(void) {
+    RicSetStep(PL_S_SLIDE_KICK);
+    PLAYER.step_s = DIVE_KICK;
+    g_Player.unk44 = 0;
+    RicSetAnimation(D_8015577C);
+    if (RicCheckFacing()) {
+        RicSetSpeedX(FIX(4.5));
+    }
+    PLAYER.velocityY = FIX(6);
+    func_8015CC28();
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, BP_31, 0);
+    g_api.PlaySfx(SFX_VO_RIC_ATTACK_B);
+    g_Player.timers[PL_T_12] = 4;
+}
+
+static void DiveKickStep(void) {
+    if (g_Player.unk44 & 0x80) { // the kick hit (func_80160D2C)
+        RicSetJump();
+        if (!(g_Player.padPressed & PAD_CROSS)) {
+            PLAYER.velocityY = FIX(-4.25);
+        }
+        g_Player.unk44 |= 0x40; // RicStepJump: no cut short when ✕ isn't held
+        return;
+    }
+    if (g_Player.vram_flag & TOUCHING_GROUND) {
+        RicCreateEntFactoryFromEntity(g_CurrentEntity, BP_SKID_SMOKE, 0);
+        RicSetCrouch(3, PLAYER.velocityX / 2);
+        g_api.PlaySfx(SFX_STOMP_SOFT_A);
+        return;
+    }
+    if (g_Player.vram_flag & (TOUCHING_L_WALL | TOUCHING_R_WALL)) {
+        PLAYER.velocityX = 0;
+    }
+    PLAYER.velocityY = FIX(6);
+}
+
+int CoopRicDiveKick(void) {
+    if (PLAYER.step == PL_S_SLIDE_KICK) {
+        if (PLAYER.step_s != DIVE_KICK) {
+            return 0;
+        }
+        DiveKickStep();
+        return 1;
+    }
+    if (COOP_CAN(RELIC_POWER_OF_WOLF) && (g_Player.padPressed & PAD_DOWN) && (g_Player.padTapped & PAD_CROSS) &&
+        !g_Player.unk46 && !g_Player.unk72 && PLAYER.step_s < 0x40 && !(g_Player.vram_flag & TOUCHING_GROUND)) {
+        DiveKickStart();
+        return 1;
+    }
+    return 0;
+}

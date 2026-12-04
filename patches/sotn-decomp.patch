@@ -688,7 +688,7 @@ index 17a7d39..54cfc4c 100644
            g_Player.colFloor[2].effects & EFFECT_UNK_8000) &&
          !(PLAYER.facingLeft &&
 diff --git a/src/ric/pl_main.c b/src/ric/pl_main.c
-index 0094426..d105b0e 100644
+index 0094426..53d65a7 100644
 --- a/src/ric/pl_main.c
 +++ b/src/ric/pl_main.c
 @@ -308,6 +308,19 @@ static void CheckBladeDashInput(void) {
@@ -745,6 +745,38 @@ index 0094426..d105b0e 100644
      g_Player.unk4C = 0;
      g_Player.unk72 = func_80156DE4();
  #ifndef VERSION_PSP
+@@ -589,9 +622,19 @@ void RicMain(void) {
+         RicStepCrouch();
+         break;
+     case PL_S_FALL:
++#ifdef COOP_RIC
++        if (CoopRicDiveKick()) {
++            break;
++        }
++#endif
+         RicStepFall();
+         break;
+     case PL_S_JUMP:
++#ifdef COOP_RIC
++        if (CoopRicDiveKick()) {
++            break;
++        }
++#endif
+         RicStepJump();
+         break;
+     case PL_S_HIGHJUMP:
+@@ -631,6 +674,11 @@ void RicMain(void) {
+         RicStepRun();
+         break;
+     case PL_S_SLIDE_KICK:
++#ifdef COOP_RIC
++        if (CoopRicDiveKick()) {
++            break;
++        }
++#endif
+         RicStepSlideKick();
+         break;
+     case PL_S_BLADEDASH:
 diff --git a/src/ric/pl_steps.c b/src/ric/pl_steps.c
 index a17c742..1cb7e86 100644
 --- a/src/ric/pl_steps.c
