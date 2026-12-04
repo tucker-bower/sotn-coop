@@ -805,9 +805,39 @@ static void CutsceneTrack(void) {
 // partner sees a note, and the presence says so. The game itself only lets a scene be skipped after
 // it's been seen in a finished game, and only in some stages, so nothing here ends it: with both
 // asking, the launchers run the scene at high speed (gameview.py).
+// SOTN Ultimate lets Start skip any scene (its MOD_SKIP_ANY_CUTSCENE: every scene's seen bit is set),
+// running the rest of the script fast, so the scene's results stay. There, once every player in the
+// scene has asked (the launchers' rule: link/mailbox.py scene_speed), this game's Start is given
+// back every few frames until the game's own skip ends the scene (D243).
+#define SKIP_EVERY 8 // frames between the Starts given back: a scene reads it only at some of its steps
 static bool s_SkipVote, s_SkipNoted;
+static u16 s_SkipFrames;
 
 bool ArriveSkipVote(void) { return s_SkipVote; }
+
+// Every player in a scene asked to skip it, with this one: alone in the session, or with at least
+// one partner in a scene too (any partner's, as scene_speed counts them).
+static bool EveryoneSkips(void) {
+    s32 k, here = 0, inScene = 0;
+
+    if (!s_SkipVote) {
+        return false;
+    }
+    for (k = 0; k < COOP_PARTNERS; k++) {
+        const CoopPresence* p = PARTNER_PRESENCE(k);
+        if (PARTNER_AGE(k) > 30) {
+            continue;
+        }
+        here++;
+        if (p->flags & PRESENCE_CUTSCENE) {
+            if (!(p->flipX & FLIP_SKIP_VOTE)) {
+                return false;
+            }
+            inScene++;
+        }
+    }
+    return !here || inScene;
+}
 
 // The prologue's text crawl, after Dracula falls (src/st/st0/prologue_scroll.c, steps 6 and 7).
 // The game lets Start skip it only once it's been seen or the game finished; every new castle has
@@ -875,11 +905,15 @@ static void SkipVote(void) {
 
     if (PrologueCrawlSkip() || !ArriveSharedScene()) {
         s_SkipVote = s_SkipNoted = false;
+        s_SkipFrames = 0;
         return;
     }
     if (g_pads[0].tapped & PAD_START) {
         g_pads[0].tapped &= ~PAD_START;
         s_SkipVote = true;
+    }
+    if (g_CoopLink.build == BUILD_ULTIMATE && EveryoneSkips() && s_SkipFrames++ % SKIP_EVERY == 0) {
+        g_pads[0].tapped |= PAD_START;
     }
     if (PartnerFresh() && (p->flipX & FLIP_SKIP_VOTE) && !s_SkipVote && !s_SkipNoted) {
         s_SkipNoted = true;

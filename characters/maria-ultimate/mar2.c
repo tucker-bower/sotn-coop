@@ -51,7 +51,10 @@ static SubwpnIconParams g_Mar2SubwpnIcons[] = {
 // co-op: Ultimate's DRA points its HUD at this table (g_ModSubwpnIcons); ours has no room for
 // the pointer, so her init copies it over DRA's g_ricSubwpnIcons, as upstream's mariapsp-forpsx
 // does (each game has one player character, so it stays hers)
-#define DRA_RIC_SUBWPN_ICONS ((SubwpnIconParams*)0x800A3014) // build/us/dra.map
+#ifndef RIC_SUBWPN_ICONS_AT // g_ricSubwpnIcons, from the tree's dra.map (Makefile): SOTN Ultimate moved it
+#define RIC_SUBWPN_ICONS_AT 0x800A3014 // retail default: the Makefile passes this tree's
+#endif
+#define DRA_RIC_SUBWPN_ICONS ((SubwpnIconParams*)RIC_SUBWPN_ICONS_AT)
 static bool Mar2Same(const s32* a, const s32* b, s32 n) {
     while (n--) {
         if (*a++ != *b++) {

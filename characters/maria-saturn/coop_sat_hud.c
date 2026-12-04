@@ -33,7 +33,10 @@ typedef struct {
 } PlayerHudPart; // src/dra/dra.h PlayerHud
 #define HUD (*(PlayerHudPart*)0x8013796C)                          // g_PlayerHud
 #define HUD_STATE (*(u32*)0x8003C744)                             // D_8003C744: 5, the HUD hidden
-#define RIC_SUBWPN_ICONS ((SubwpnIconParams*)0x800A3014)          // g_ricSubwpnIcons
+#ifndef RIC_SUBWPN_ICONS_AT // g_ricSubwpnIcons, from the tree's dra.map (Makefile): SOTN Ultimate moved it
+#define RIC_SUBWPN_ICONS_AT 0x800A3014 // retail default: the Makefile passes this tree's
+#endif
+#define RIC_SUBWPN_ICONS ((SubwpnIconParams*)RIC_SUBWPN_ICONS_AT)
 #define RIC_HUD_SPRITES 9
 
 #define MAR_HUD_TPAGE 0x18

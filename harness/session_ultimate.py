@@ -190,6 +190,10 @@ def sotn_ultimate_player_select_is_alucards(run):
 HEARTS_U, SUBWEAPON_U = 0x80097BA8 + STATUS_ULTIMATE_SHIFT, 0x80097BFC + STATUS_ULTIMATE_SHIFT  # Ultimate's g_Status
 
 
+RIC_ICONS_ULTIMATE = 0x800A2DF0  # g_ricSubwpnIcons in Ultimate's dra.map (retail's: 0x800A3014)
+RICHTER_ICONS = (0x009, 0x00F, 0x018, 0x010, 0x0A8, 0x0C0, 0x01E, 0x17F)  # its first entry, Richter's (mar2.c)
+
+
 def characters_play(run, pair):
     """Each game loads as its character (a joint save and its load: how Continue brings them in),
     then walks and throws a subweapon. Its hearts are spent from Ultimate's g_Status: a character
@@ -229,8 +233,11 @@ def sotn_ultimate_coop_richter_and_maria(run):
 @session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(5, 3))
 def sotn_ultimate_richter_and_ultimate_maria(run):
     """Ultimate Richter and Ultimate Maria on Ultimate's disc: Richter is its own RIC2.BIN (the
-    Saturn's coat), Maria the PSP Maria built for its game."""
+    Saturn's coat), Maria the PSP Maria built for its game. Her HUD's sub-weapon icons go into DRA's
+    g_ricSubwpnIcons where Ultimate's DRA has it (mar2.c: D243, Ultimate moved it), so they're hers."""
     characters_play(run, (5, 3))
+    icons = struct.unpack("<8i", run.s.b.read_bytes(RIC_ICONS_ULTIMATE, 32))
+    run.expect(icons != RICHTER_ICONS, "her HUD's sub-weapon icons are hers, not Richter's", icons=icons)
 
 
 @session_scenario(starts=("entrance", "entrance"), discs=ULT, characters=(0, 4))
@@ -397,3 +404,239 @@ def sotn_ultimate_hell_garden_together(run):
     run.expect(set(eb) == set(ea), "the guest's world has exactly the authority's stage entities",
                only_authority=sorted(set(ea) - set(eb))[:8], only_guest=sorted(set(eb) - set(ea))[:8], entities=len(ea))
     run.expect(a.mailbox("partner_presence").room == b.mailbox("self_presence").room, "each sees the other in the room")
+
+
+# --- Where Ultimate and co-op touch the same thing (design/ultimate-coop.md "Overlaps", D243)
+
+SYSOPT_MAGIC_AT, SYSOPT_MAGIC = 0x8016DBF0, 0x80170000  # its game_mod.h MOD_SYSOPT_ADDR, MOD_SYSOPT_MAGIC
+MENU_NAV, MENU_STEP_SYSTEM = 0x8003C9A8, 0x101  # g_MenuNavigation (cursorMain; cursorSettings at 0x38), menu.h
+
+
+@scenario("entrance", disc=ULT[0])
+def sotn_ultimate_settings_row_hidden(run):
+    """Ultimate's "Ultimate settings" row on Alucard's System screen sets the castle's choices, so co-op
+    hides it (coop.c UltimateSettingsRowOff): its code's magic is cleared, and the System screen has
+    retail's six rows (Up from the first lands on the sixth, not a seventh)."""
+    e = run.emu
+    run.step(60)
+    run.expect(e.read(SYSOPT_MAGIC_AT, "<I") != SYSOPT_MAGIC, "the row's code is switched off",
+               magic=hex(e.read(SYSOPT_MAGIC_AT, "<I")))
+    run.step(2, "start")
+    run.step(60)
+    e.write(MENU_NAV, 3, "<i")  # the main box's fourth row: System
+    run.step(2, "cross")
+    run.step(30)
+    run.expect(e.read("g_MenuStep") == MENU_STEP_SYSTEM, "the System screen is open", step=hex(e.read("g_MenuStep")))
+    e.write(MENU_NAV + 0x38, 0, "<i")
+    run.step(2, "up")
+    run.step(10)
+    rows = e.read(MENU_NAV + 0x38, "<i") + 1
+    run.expect(rows == 6, "it has retail's six rows", rows=rows)
+    run.step(2, "triangle")
+    run.step(30)
+    run.step(2, "triangle")
+    run.step(60)
+    run.expect(e.read(SYSOPT_MAGIC_AT, "<I") != SYSOPT_MAGIC, "and stays off once the menu closes (it reloads the file)",
+               magic=hex(e.read(SYSOPT_MAGIC_AT, "<I")))
+
+
+def _scene_at_maria(run):
+    """A walks into Ultimate's voiced scene with Maria in the Alchemy Laboratory (MET_MARIA_IN_NZ0 cleared
+    in both games); returns the frame count it took to start."""
+    from coop_env import TOOLS
+    from link.mailbox import CUTSCENE
+    from session_m12 import STAGE_IDS, arrive_in, scene_room
+    a, b = run.s.a, run.s.b
+    for g in (a, b):
+        g.host("set_rules", (0, 0, 0, 0, 0, 0x6D00))
+        g.write("g_CastleFlags", 0, "<B", 0x85)
+    room, cell = scene_room("nz0", 15, TOOLS["out"].parent / "ultimate" / "src")
+    arrive_in(run, a, STAGE_IDS["nz0"], room, cell, 128 - 72, 128)
+    for t in range(1800):
+        run.step(1, ("right", ""))
+        if a.mailbox("self_presence").flags & CUTSCENE:
+            return t
+    return None
+
+
+def _scene_ends(run, games, limit):
+    """Frames until no game in games is in a scene, or None."""
+    from link.mailbox import CUTSCENE
+    for t in range(limit):
+        run.step(1)
+        if not any(g.mailbox("self_presence").flags & CUTSCENE for g in games):
+            return t
+    return None
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_scene_skip_together(run):
+    """In a scene both players watch, Start is co-op's vote (#107), and on Ultimate's disc, once both
+    have voted, the game's own skip ends it in both games (arrive.c EveryoneSkips, D243): one vote
+    leaves it running, the second ends it in a few seconds, and the castle flags it set match."""
+    from link.mailbox import CUTSCENE
+    from session_m5 import wait_pulled
+    a, b = run.s.a, run.s.b
+    flags0 = [g.read_bytes("g_CastleFlags", 0x300) for g in (a, b)]
+    run.expect(_scene_at_maria(run) is not None, "A's scene with Maria starts")
+    for t in range(1200):
+        run.step(1)
+        if b.mailbox("self_presence").flags & CUTSCENE:
+            break
+    run.expect(b.mailbox("self_presence").flags & CUTSCENE, "B is pulled in and plays it too")
+    run.step(60)
+    run.step(2, ("start", ""))
+    run.step(240)
+    run.expect(all(g.mailbox("self_presence").flags & CUTSCENE for g in (a, b)), "A's vote alone doesn't end it")
+    run.step(2, ("", "start"))
+    took = _scene_ends(run, (a, b), 600)
+    run.expect(took is not None, "B's vote ends it in both games, within 10 s", took=took)
+    run.step(60)
+    flags = [g.read_bytes("g_CastleFlags", 0x300) for g in (a, b)]
+    diff = [i for i in range(0x300) if (flags[0][i] != flags0[0][i] or flags[1][i] != flags0[1][i])
+            and flags[0][i] != flags[1][i]]
+    run.expect(not diff and flags[0][0x85], "it's seen in both, and the castle flags match",
+               diff=diff[:10], met_maria=flags[0][0x85])
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_scene_skip_alone(run):
+    """With the partner gone (silent), a player's own Start skips a scene with the game's own skip, as
+    Ultimate alone does."""
+    a, b = run.s.a, run.s.b
+    for g in (a, b):
+        g.partition(True)
+    run.step(60)
+    run.expect(_scene_at_maria(run) is not None, "A's scene with Maria starts")
+    run.step(60)
+    run.step(2, ("start", ""))
+    took = _scene_ends(run, (a,), 600)
+    run.expect(took is not None, "A's Start ends it within 10 s", took=took, vote=a.mailbox("self_presence").flip_x,
+               ages=[a.mailbox("partner_age", k) for k in range(3)],
+               control=a.read("g_CutsceneHasControl"))
+
+
+SAVE_NAME = 0x80097B90 + STATUS_ULTIMATE_SHIFT  # g_Status.saveName: [10] the Holder's item, [11] the choices
+ITEM_POTION = 0x9F
+
+
+def _holders(run, count=3):
+    """Both games: Saturn balance, and a Holder with a Potion, `count` of them."""
+    for g in (run.s.a, run.s.b):
+        g.host("set_rules", (0, 0, 0, 0, 0, 0x6D00))  # rules.encode_ultimate's defaults: Saturn balance
+        g.write(SAVE_NAME + 10, ITEM_POTION, "<B")
+        g.write(HAND_COUNT + ITEM_POTION, count, "<B")
+    run.step(30)
+
+
+def _potions(run):
+    return tuple(g.read(HAND_COUNT + ITEM_POTION, "<B") for g in (run.s.a, run.s.b))
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_holder_and_triggers(run):
+    """The Holder, Ultimate's third hand on L2, with co-op: B's tap of L2 uses B's Potion, and B's body in
+    A's game uses none of A's (partner.c Run: the body has no Holder item). With Spells on triggers,
+    which takes L2, a lone tap of L2 still uses it, and L2 with a face button casts and uses nothing
+    (spells.c LoneL2)."""
+    from link.mailbox import OPT_SPELL_TRIGGERS
+    a, b = run.s.a, run.s.b
+    _holders(run)
+    run.step(2, ("", "l2"))
+    run.step(120)
+    run.expect(_potions(run) == (3, 2), "B's tap of L2 uses one of B's Potions, and none of A's", potions=_potions(run))
+    b.host("set_player", options=OPT_SPELL_TRIGGERS)
+    run.step(30)
+    run.step(3, ("", "l2"))
+    run.step(120)
+    run.expect(_potions(run)[1] == 1, "with Spells on triggers, a lone tap of L2 still uses it", potions=_potions(run))
+    for p in ["l2"] * 6 + ["l2+square"] * 2 + ["l2"] * 6:
+        run.step(1, ("", p))
+    run.step(120)
+    run.expect(_potions(run) == (3, 1), "L2 with Square doesn't", potions=_potions(run))
+
+
+GODSPEED_FLAG, SPRINT_STEP = 0x2F0, 0x13  # its castle flag byte (found, on), and PLAYER.step while sprinting
+
+
+def _sprinting(g, body=False):
+    """g's player sprints (God Speed), or, with body, g's body of its partner does."""
+    import struct
+    if body:
+        raw = g.read_bytes(symbols(ULT[0])["g_CoopSpikeBody"], 0xBC)  # partner 0's, entity 0 first
+    else:
+        raw = g.read_bytes("g_Entities", 0xBC)
+    return struct.unpack_from("<H", raw, 0x2C)[0] == SPRINT_STEP
+
+
+@session_scenario(starts=("entrance", "entrance"), discs=ULT)
+def sotn_ultimate_sprint_on_partner(run):
+    """The God Speed Shoes' sprint (a second step within 12 frames) with a partner: A's step and B's a
+    few frames later are one step each, not a double tap, in either game (its tap timer is the body's
+    own: partner.c s_Regions); then B's double tap sprints in B's game, and B's body sprints in A's."""
+    a, b = run.s.a, run.s.b
+    for g in (a, b):
+        g.write("g_CastleFlags", 0x03, "<B", GODSPEED_FLAG)
+    run.step(60)
+    seen = set()
+    for i in range(60):
+        run.step(1, ("right" if i < 2 else "", "right" if 3 <= i < 5 else ""))
+        for name, g, body in (("A", a, False), ("B", b, False), ("A's body of B", a, True), ("B's body of A", b, True)):
+            if _sprinting(g, body):
+                seen.add(name)
+    run.expect(not seen, "one step each: nobody sprints, in either game", sprinting=sorted(seen))
+    run.step(60)
+    for i in range(80):
+        run.step(1, ("", "right" if i < 2 or 6 <= i else ""))
+        if _sprinting(a, True) and _sprinting(b):
+            break
+    run.expect(_sprinting(b), "B's double tap sprints")
+    run.expect(_sprinting(a, True), "and A's body of B sprints too")
+
+
+@session_scenario(starts=("entrance", "gdn"), discs=ULT)
+def sotn_ultimate_teleport_into_garden(run):
+    """Map teleport to a partner in one of Ultimate's own areas: B, in the Underground Garden, is where A
+    lands, in B's room."""
+    from session_travel import map_teleport, wait_arrived
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    there = b.mailbox("self_presence")
+    map_teleport(run, a)
+    frames = wait_arrived(run, a, there, 900)
+    p = a.mailbox("self_presence")
+    run.expect(frames is not None and a.read("g_StageId") == 0x11, "A lands in B's room in the Garden",
+               a=(hex(p.stage), p.room_id), b=(hex(there.stage), there.room_id))
+
+
+@scenario("gdn", disc=ULT[0])
+def sotn_ultimate_widescreen_own_areas(run):
+    """Widescreen in Ultimate's own areas, the Underground Garden and the Cursed Prison: at 21:9, an
+    entity the game destroys off camera lives anywhere the wide spawner brings things in, as in
+    retail's stages (widescreen_stage.c finds each stage's windows by their values)."""
+    from coop_env import savestate
+    from link.mailbox import WIDE_WIDTHS
+    from scenarios_widescreen import DESTROY_OUT, _stage_entities, _wide
+    e = run.emu
+    extra = WIDE_WIDTHS[2] - 256
+    bad, tried = [], []
+    for name in ("gdn", "prs"):
+        state = str(savestate(ULT[0], name))
+        e.load_state_file(state)
+        _wide(e, 2)
+        ents = {s: v for s, v in _stage_entities(e).items() if v[1] & DESTROY_OUT}
+        for slot, (eid, flags) in list(ents.items())[:4]:
+            for x in (320 + extra - 8, -64 - extra + 8):
+                e.load_state_file(state)
+                _wide(e, 2)
+                if _stage_entities(e).get(slot, (None,))[0] != eid:
+                    continue
+                at = e.entity(slot)
+                e.write(at, x, "<h", 2)
+                e.write(at, 0, "<i", 8)
+                e.step(1)
+                tried.append((name, slot))
+                if _stage_entities(e).get(slot, (None,))[0] != eid:
+                    bad.append((name, slot, hex(eid), x))
+    run.expect(len(tried) >= 4, "entities tried in both areas", tried=tried)
+    run.expect(not bad, "each lives where the wide spawner brings things in", bad=bad)

@@ -12,6 +12,7 @@ Setup, build, generator and release tools.
 | `core_stamp.py` | Stamps each built emulator core with its SwanStation source; the builds refuse a stale one. |
 | `check_disc_layout.py` | Checks every retail file stays at its sector. |
 | `check_dra_symbols.py` | Checks every DRA symbol stays at its retail address. |
+| `check_fixed_addresses.py` | Checks no fixed DRA address in our code points at something SOTN Ultimate moved (D243); run by `build_ultimate.py` and the `ultimate` tests. |
 | `disk_space.py` | Stops a big job when C: (under WSL) has less than 30 GB free, or `big_files`' drive does when it's set. |
 | `doctor.py` | Checks this machine has everything needed. |
 | `export_test_castles.py` | Exports the test castles the app ships. |
