@@ -69,8 +69,8 @@ def main(argv):
     else:
         sys.path.insert(0, str(ROOT / "harness"))
         from coop_env import REPO  # the decomp
-        from module import ultimate_disc
-        retail, ultimate = REPO / "build/us/dra.map", ultimate_disc().parent / "ultimate-dra.map"
+        # where build_ultimate.py writes it, beside its tree (not the disc's folder: with big_files, E:)
+        retail, ultimate = REPO / "build/us/dra.map", ROOT / ".env/ultimate/ultimate-dra.map"
     bad = check(retail, ultimate)
     for line in bad:
         print(line, file=sys.stderr)
