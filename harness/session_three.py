@@ -9,7 +9,7 @@ from link.mesh import slot
 from module import symbols
 from session import session_scenario  # first: puts `link` on the path
 
-BODY_SIZE = 0x3CC4  # one partner's copy in g_CoopSpikeBody (partner.c BODY_SIZE)
+BODY_SIZE = 0x3CC8  # one partner's copy in g_CoopSpikeBody (partner.c BODY_SIZE: 1.5.4 added 4)
 DRAW_OFS = 64 * 0xBC + 0x3D0 + 0x4A0  # g_PlayerDraw in the copy (partner.c DRAW_OFS)
 POSE = 0x56  # Entity.animCurFrame
 
