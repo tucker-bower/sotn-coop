@@ -102,9 +102,9 @@ s32 CoopRicAttack(Entity* entity, s32 id, s32 attack) {
 // clockwise, feet down. As hers:
 // - down at 6 and forward at 4.5 if a direction is held, then the jump's gravity (to 7) and landing
 //   (RicCheckInput, his copy of hers); attacks still cut in;
-// - only after his second jump (a backflip or an extra jump: g_CoopAirJumps), as hers only after
-//   her double jump (unk44 & 1), rising or falling but not attacking, and not again off its own
-//   bounce until another jump in the air;
+// - from any jump, rising or falling but not attacking (Maria's only after her double jump: Tucker
+//   chose any jump for him, so ↓ + ✕ in the air is his dive, not a backflip, once he has the relic),
+//   and not again off its own bounce until another jump in the air;
 // - her hitbox under the feet (9 forward, 21 down, 4 by 5 each way) and her attack, 30, scaled as
 //   his slide kick is (CoopRicAttack);
 // - on a hit, a bounce up at 4.25 (a full jump while ✕ is held).
@@ -188,7 +188,7 @@ int CoopRicDiveKick(void) {
     if (PLAYER.step != PL_S_JUMP || g_CoopAirJumps != s_JumpsAtBounce) {
         s_Bounced = 0;
     }
-    if (DIVE_ON && COOP_CAN(RELIC_POWER_OF_WOLF) && PLAYER.step == PL_S_JUMP && g_CoopAirJumps &&
+    if (DIVE_ON && COOP_CAN(RELIC_POWER_OF_WOLF) && PLAYER.step == PL_S_JUMP &&
         (PLAYER.step_s == 0 || PLAYER.step_s == 1) && !s_Bounced && !g_Player.unk72 &&
         (g_Player.padPressed & PAD_DOWN) && (g_Player.padTapped & PAD_CROSS)) {
         DiveKickStart();

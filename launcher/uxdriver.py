@@ -556,7 +556,7 @@ def _window(pg):
 def _menus(pg):
     steps = [*first_run(pg),
              ("screen", "Home"), ("wait", 30), ("winshot", "home")]
-    for action, screen in (("help_play", "How to play"), ("help_online", "Online troubleshooting"),
+    for action, screen in (("help_play", "How to play"), ("help_relics", "Relics and moves"), ("help_online", "Online troubleshooting"),
                            ("keys", "Keyboard keys"), ("about", "About")):
         steps += [("menu", action), ("screen", screen), ("shot", action)]
         if action == "help_play":  # issue 25: longer than the window

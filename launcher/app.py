@@ -65,6 +65,7 @@ NEW_GAME_INPUTS = NEW_GAME_TO_NAME_ENTRY + ((2, "cross"), (20, ""), (2, "start")
 WINDOW_TITLE = "SOTN Co-op"
 SIZE = CANVAS
 PAGE_TOP, PAGE_LINE = 140, 24  # a help page's first line, and its line height
+PAGE_COLS = (0, 140, 500)  # a help page's table columns (tab-separated), from its left edge
 INK, DIM, GOLD, BLOOD, BG = (230, 225, 215), (150, 145, 140), (240, 205, 120), (150, 20, 30), (12, 8, 14)
 OK_GREEN = (140, 200, 120)
 BAR_X, BAR_W = SIZE[0] - 220, 180  # a castle rule's slider
@@ -135,14 +136,38 @@ a castle, or from the pause menu. The host's settings apply to both players.
 Characters: Alucard and Richter. Maria needs your Dracula X Chronicles disc (PSP). The Saturn
 versions of Maria and Richter need your Saturn disc (Japan). On the character screen, left and
 right pick a character, up and down their version.
-Richter and Maria learn moves from Alucard's relics: Leap Stone (double jump), Gravity Boots (high
-jump), Soul of Wolf (slide), Form of Mist (through grates), Echo of Bat (item crashes).
+Richter and Maria learn moves from Alucard's relics: Help › Relics and moves lists them.
 They level up and wear Alucard's gear (Start: the equipment menu).
 
 Shortcuts (Triangle on the character screen): Richter and Maria high-jump with L2 and dash with
 R2. Alucard casts spells with the right stick.
 
 Esc pauses. F9 saves a bug report: please send it to us."""
+
+# Which of Alucard's relics unlocks which of Richter's and Maria's moves (design/M8b-character-balance.md §3,
+# the game's own list: module/character.c s_Moves). A tab starts a column (PAGE_COLS), # a heading line.
+HELP_RELICS = """Richter and Maria start with walking, jumping, attacks, subweapons, his run and her dashes.
+Each of Alucard's relics unlocks the move that matches it. With the castle setting "Relics unlock
+Richter's and Maria's moves" off, they have every move from the start.
+
+#Relic\tRichter\tMaria
+Leap Stone\tBackflip (Cross again in a jump)\tDouble jump (Cross again in a jump)
+Gravity Boots\tHigh jump (Down, Up + Cross)\tHigh jump (Down, Up + Cross)
+Soul of Wolf\tSlide (Down + Cross)\tSlide (Down + Cross)
+Power of Wolf\tSlide kick (Cross in a slide)\tDive kick (Down + Cross after
+\tDive kick (Down + Cross in a jump)\t    her double jump)
+Skill of Wolf\tBlade dash (Down, Forward + Square)\tBlade dash (Down, Forward + Square)
+Soul of Bat\tChained backflips: he climbs\tEndless double jump: she climbs
+Form of Mist\tMist step: keep walking into a grate\tMist step: keep walking into a grate
+Power of Mist\tMist step through long grates\tMist step through long grates
+Fire of Bat\tFlame whip (fire, +25%)\tFire guardians (fire, +25%)
+Echo of Bat\tItem crashes (Triangle)\tGuardian crashes (Triangle)
+Force of Echo\tHoly whip, with more reach\tHoming guardians
+Gas Cloud\tHoly water crash poisons\tTurtle crash poisons
+
+With shortcuts on, L2 high-jumps and R2 blade-dashes. Richter's dive kick is a castle setting.
+Familiar cards, gear effects, and relics that open the way (Jewel of Open, Merman Statue,
+Holy Symbol...) work for them as for Alucard."""
 
 REJOIN_S = 12 * 3600  # a room code stays the castle's, and Rejoin offers it, this long (#318)
 
@@ -429,8 +454,10 @@ class UI:
                 self.page_top = min(max(self.page_top, 0), last)
             self.frame(heading)
             for k, line in enumerate(lines[self.page_top:self.page_top + rows]):
-                t = self.small.render(_hide(line), True, INK)
-                self.screen.blit(t, (90, PAGE_TOP + k * PAGE_LINE))
+                ink = GOLD if line.startswith("#") else INK
+                for col, cell in zip(PAGE_COLS, line.lstrip("#").split("\t")):
+                    t = self.small.render(_hide(cell), True, ink)
+                    self.screen.blit(t, (90 + col, PAGE_TOP + k * PAGE_LINE))
             if last:
                 t = self.small.render(f"Up / down to scroll ({self.page_top + 1}-{self.page_top + rows} of {len(lines)})", True, INK)
                 self.screen.blit(t, (SIZE[0] - t.get_width() - 90, PAGE_TOP - PAGE_LINE))
@@ -609,6 +636,8 @@ class Launcher:
             paths.open_folder(paths.data_dir() / "launcher.log")
         elif action == "help_play":
             self.ui.page("How to play", HELP_PLAY)
+        elif action == "help_relics":
+            self.ui.page("Relics and moves", HELP_RELICS)
         elif action == "help_online":
             self.ui.page("Online troubleshooting", HELP_ONLINE)
         elif action == "keys":
@@ -3197,6 +3226,7 @@ class Launcher:
                        "OpenBIOS" if self.bios() == BUNDLED_BIOS else Path(self.bios()).name),
                 head("Help"),
                 action("help_play", "How to play", "Playing together, castles, characters."),
+                action("help_relics", "Relics and moves", "Which relic unlocks which of Richter's and Maria's moves."),
                 action("help_online", "Online troubleshooting", "If you can't connect."),
                 action("about", "About SOTN Co-op", "The version, and where your saves are.", VERSION),
                 action("check_updates", "Check for updates", "Looks for a newer version now."),

@@ -169,6 +169,15 @@ def main():
             screen(name, lambda m, c=cards, p=partner: draw_lobby(m, "Who's playing?", "Player 1: left screen. 2: right.", c, p,
                                                                    ("{<}{>} character   {^}{v} version   {t} shortcuts   {x} ready", "keys")),
                    frames=())
+        small = pygame.font.SysFont("georgia", 17)  # app.UI.page's help pages, their table columns too
+        for page in ("HELP_PLAY", "HELP_RELICS", "HELP_ONLINE"):
+            for k, line in enumerate(getattr(app_, page).split("\n")):
+                cells = line.lstrip("#").split("\t")
+                for i, cell in enumerate(cells):
+                    x = 90 + app_.PAGE_COLS[i]
+                    end = 90 + app_.PAGE_COLS[i + 1] - 8 if i + 1 < len(cells) else app_.SIZE[0] - 90
+                    if x + small.size(cell)[0] > end:
+                        cut.append((f"help: {page}", cell, x, app_.PAGE_TOP + k * app_.PAGE_LINE, (x, end)))
         seen = set()
         cut = [c for c in cut if not ((c[0], c[1]) in seen or seen.add((c[0], c[1])))]  # (each once)
         for name, *where in cut[:20]:

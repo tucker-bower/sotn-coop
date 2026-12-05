@@ -590,10 +590,10 @@ PL_S_CROUCH, PL_S_JUMP, PL_S_SLIDE_KICK = 2, 4, 26  # src/ric/ric.h: his steps
 
 @scenario(start="entrance", disc=COOP_DISC)
 def richter_dive_kick(run):
-    """#433: with Power of Wolf, Richter's ↓ + ✕ after his second jump is Maria's dive kick (hers
-    only after her double jump): down at 6 px a frame and forward at 4.5, the jump's gravity, her
-    hitbox under his feet, and his slide kick's pose turned a quarter clockwise. Not after one jump,
-    not without the relic, not with the castle's rule off; it hurts an enemy and bounces him back up."""
+    """#433: with Power of Wolf, Richter's ↓ + ✕ in a jump is Maria's dive kick (from any jump, not
+    only after a double jump as hers): down at 6 px a frame and forward at 4.5, the jump's gravity, her
+    hitbox under his feet, and his slide kick's pose turned a quarter clockwise. Not without the relic,
+    not with the castle's rule off; it hurts an enemy and bounces him back up."""
     import struct
     from link.mailbox import RULE_NO_DIVE_KICK
     e, mb = run.emu, mailbox(run)
@@ -614,7 +614,7 @@ def richter_dive_kick(run):
                 break
             run.step(1, pad)
 
-    def jump_and_press(air_jump=True, d="right", hop=False):
+    def jump_and_press(air_jump=False, d="right", hop=False):
         """A running jump; with air_jump, ↓ + ✕ near its top (his second jump: Maria's double jump,
         a hop with hop: the hall's ceiling is low); then ↓ + ✕ near that one's top: the press a dive takes."""
         hold = d if hop else "cross+" + d
@@ -628,7 +628,7 @@ def richter_dive_kick(run):
         run.step(1, d)
         run.step(1, "cross+down+" + d)
 
-    def dive(relics, air_jump=True, off=0, frames=40):
+    def dive(relics, air_jump=False, off=0, frames=40):
         e.load_state(start)
         mb.set_rules(off=off)
         for r in relics:
@@ -646,16 +646,14 @@ def richter_dive_kick(run):
 
     run.expect(not dived(dive((LEAP_STONE,))), "without Power of Wolf, no dive")
     run.expect(not dived(dive((LEAP_STONE, POWER_OF_WOLF), off=RULE_NO_DIVE_KICK)), "nor with the castle's rule off")
-    one = dive((LEAP_STONE, POWER_OF_WOLF), air_jump=False, frames=4)
-    run.expect(not dived(one) and one[0]["step"] == PL_S_JUMP and one[0]["vy"] < 0,
-               "after one jump, ↓ + ✕ is his second jump, as Maria's double jump", first=one[:2])
+    run.expect(dived(dive((LEAP_STONE, POWER_OF_WOLF), air_jump=True, frames=4)), "after his second jump too")
 
-    kicked = dive((LEAP_STONE, POWER_OF_WOLF))
+    kicked = dive((POWER_OF_WOLF,))  # one jump, and no Leap Stone
     diving = dived(kicked)
     vys = [s["vy"] for s in diving]
     want = [min(6 * 65536 + 28 * 512 * i, 7 * 65536) for i in range(len(vys))]  # FIX(6), then + FIX(28/128) a frame, to FIX(7)
     run.expect(diving and all(s["step_s"] == 1 for s in diving) and vys == want,
-               "after his second jump he dives: down at 6, then the jump's gravity, as Maria", vy=[v / 65536 for v in vys])
+               "after one jump he dives: down at 6, then the jump's gravity, as Maria", vy=[v / 65536 for v in vys])
     run.expect(diving and all(s["vx"] == 9 * 32768 for s in diving), "forward at 4.5 with a direction held",
                vx=[s["vx"] / 65536 for s in diving[:3]])
     run.expect(all(s["turned"] and s["rotate"] == 0x400 for s in diving), "his kick pose turned a quarter clockwise",
@@ -674,7 +672,7 @@ def richter_dive_kick(run):
     for r in (LEAP_STONE, POWER_OF_WOLF):
         e.write(STATUS, RELIC_ON, "<B", r)
     run.step(2)
-    jump_and_press(hop=True)
+    jump_and_press()
     run.step(1, "down")
     raw = e.read_bytes("g_Entities", 0xBC * 256)
     kick = next((s * 0xBC for s in range(4, 64) if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0]
