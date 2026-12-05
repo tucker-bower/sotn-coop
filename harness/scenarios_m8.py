@@ -615,15 +615,15 @@ def richter_dive_kick(run):
             run.step(1, pad)
 
     def jump_and_press(air_jump=False, d="right", hop=False):
-        """A running jump; with air_jump, ↓ + ✕ near its top (his second jump: Maria's double jump,
-        a hop with hop: the hall's ceiling is low); then ↓ + ✕ near that one's top: the press a dive takes."""
+        """A running jump; with air_jump, ✕ near its top (his second jump, a hop with hop); then ↓ + ✕
+        near that one's top: the press a dive takes."""
         hold = d if hop else "cross+" + d
         run.step(3, d)
         run.step(1, "cross+" + d)
         top("cross+" + d)
-        if air_jump:
+        if air_jump:  # ✕ alone: ↓ + ✕ in the air is the dive itself
             run.step(1, d)
-            run.step(1, "cross+down+" + d)
+            run.step(1, "cross+" + d)
             top(hold)
         run.step(1, d)
         run.step(1, "cross+down+" + d)
