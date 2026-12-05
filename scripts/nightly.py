@@ -13,7 +13,8 @@ A night whose agent writes no summary (it couldn't sign in, say) leaves its item
 local/nightly/pending.txt, and the next night retries them.
 
 Before the agent, the game fixtures are rebuilt when main's code in them changed since they were
-built (FIXTURE_PATHS; the commit is kept in .env/out/fixtures.commit): scripts/rebuild_fixtures.sh,
+built (FIXTURE_PATHS; the commit is kept in .env/out/fixtures.commit): the decomp reset to
+patches/sotn-decomp.patch, scripts/rebuild_fixtures.sh,
 then scripts/build_ultimate.py, as after a module change. A merged PR changes them; the agent then
 tests the game main holds.
 
@@ -108,6 +109,14 @@ def rebuild_fixtures():
         return None
     log(f"fixtures: rebuilding ({why})")
     py = ROOT / ".env/src/sotn-decomp/.venv/bin/python"
+    # The decomp holds patches/sotn-decomp.patch as applied when it was last reset: rebuilding alone
+    # kept the old hooks, so 1.5.6's dive kick (#433) was missing from this worktree's game.
+    decomp = ROOT / ".env/src/sotn-decomp"
+    for cmd in (["git", "checkout", "-q", "--", ".", ":!disks"], ["git", "apply", str(ROOT / "patches/sotn-decomp.patch")]):
+        r = subprocess.run(cmd, cwd=decomp, text=True, capture_output=True)
+        if r.returncode:
+            return f"resetting the decomp to patches/sotn-decomp.patch failed:\n\n{r.stderr[-3000:]}"
+    log("fixtures: decomp reset to patches/sotn-decomp.patch")
     for name, cmd, limit in FIXTURE_STEPS:
         cmd = [str(py) if c is None else c for c in cmd]
         try:
