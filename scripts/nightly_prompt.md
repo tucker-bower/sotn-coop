@@ -21,6 +21,7 @@ Bug reports (`local/reports/<name>/`: `note.txt`, logs, savestates) and Reddit r
 3. **Release, if anything was merged tonight:**
    - Run `harness/run.py --full`, then `scripts/redux_check.sh`. If either fails because of tonight's change, revert it, reopen the issue, and don't release.
    - Bump the patch version: `launcher/report.py` VERSION, `launcher/test_streamer.py`'s expected version, and a new `docs/releases/v<version>.md` with a short changelog written for players, plus its README row. Follow the last release's notes as the model.
+   - The changelog covers everything merged since the last published release (`git log --merges <its tag>..main`), not only tonight's fixes: features Tucker merged during the day ship with you, and players must hear about them. Describe each as players will meet it, in a line or two.
    - Build and publish:
      - `ANDROID_HOME=/home/tucker/sotn-coop-work/.env-local/android-home python3 scripts/release.py <version> --notes docs/releases/v<version>.md --android --target main`
      - then `gh release edit v<version> --draft=false --latest`.
