@@ -95,65 +95,120 @@ s32 CoopRicAttack(Entity* entity, s32 id, s32 attack) {
     return attack;
 }
 
-// His dive kick (#433): with Power of Wolf, ↓ + ✕ in the air, as Maria's (src/maria pl_steps.c,
-// MarStepJump's 0x70). He has no dive kick of his own, so it's his slide kick's step, pose and hit
-// entity (BP_31: func_80160D2C, which lives while he's in PL_S_SLIDE_KICK), with step_s 1 for the
-// dive, and Maria's numbers: down at 6, forward at 4.5 if a direction is held, and on a hit a bounce
-// up at 4.25 (a full jump while ✕ is held). RicMain calls this before the step's own code, for
-// PL_S_JUMP, PL_S_FALL and PL_S_SLIDE_KICK: true when it ran the step itself.
-#define DIVE_KICK 1 // PLAYER.step_s in PL_S_SLIDE_KICK: a dive kick (his slide kick's is 0)
+// His dive kick (#433, D244): with Power of Wolf, ↓ + ✕ during a jump, Maria's (src/maria pl_steps.c,
+// MarStepJump's 0x70 and func_pspeu_092BFD30), unless the castle's rule turns it off. He has no dive
+// kick of his own, so it's his slide kick's step and hit entity (BP_31: func_80160D2C, which lives
+// while he's in PL_S_SLIDE_KICK) with step_s DIVE_KICK, and his slide kick's pose turned a quarter
+// clockwise, feet down. As hers:
+// - down at 6 and forward at 4.5 if a direction is held, then the jump's gravity (to 7) and landing
+//   (RicCheckInput, his copy of hers); attacks still cut in;
+// - only after his second jump (a backflip or an extra jump: g_CoopAirJumps), as hers only after
+//   her double jump (unk44 & 1), rising or falling but not attacking, and not again off its own
+//   bounce until another jump in the air;
+// - her hitbox under the feet (9 forward, 21 down, 4 by 5 each way) and her attack, 30, scaled as
+//   his slide kick is (CoopRicAttack);
+// - on a hit, a bounce up at 4.25 (a full jump while ✕ is held).
+// RicMain calls CoopRicDiveKick every frame before its step dispatch: true when it ran the step.
+#define DIVE_KICK 1        // PLAYER.step_s in PL_S_SLIDE_KICK: a dive kick (his slide kick's is 0)
+#define DIVE_TURN 0x400    // a quarter turn (0x1000: a full one)
+#define DIVE_PIVOT_Y 12    // the turn's pivot, below his position: the kick pose's middle
+#define DIVE_ATTACK 30     // Maria's (func_pspeu_092BFD30)
+#define DIVE_ON (!(g_CoopOptions & OPT_NO_DIVE_KICK))
 void RicSetStep(s16 step);
 void RicSetJump(void);
 void func_8015CC28(void);
 
+// his slide kick's two poses (D_8015577C: 140, then 141 kicking), with Maria's dive's timing
+static AnimationFrame s_DiveAnim[] = {POSE(5, 140, 17), POSE(0x80, 141, 17), POSE_END};
+static u8 s_Turned;  // his sprite is turned for the dive: put back when it ends, however it ends
+static s16 s_PivotY; // and the turn's pivot (his feet, standing)
+static u8 s_Bounced; // a dive bounced him: no dive again until he jumps again or lands
+static s32 s_JumpsAtBounce;
+
+static void Unturn(void) {
+    if (s_Turned) {
+        PLAYER.drawFlags &= ~ENTITY_ROTATE;
+        PLAYER.rotate = 0;
+        PLAYER.rotPivotY = s_PivotY;
+        s_Turned = 0;
+    }
+}
+
+// a quarter clockwise facing right; facing left, the game mirrors the turn with the sprite
+static void Turn(void) {
+    if (!s_Turned) {
+        s_PivotY = PLAYER.rotPivotY;
+        PLAYER.rotPivotY = DIVE_PIVOT_Y;
+        s_Turned = 1;
+    }
+    PLAYER.drawFlags |= ENTITY_ROTATE;
+    PLAYER.rotate = DIVE_TURN;
+}
+
 static void DiveKickStart(void) {
     RicSetStep(PL_S_SLIDE_KICK);
     PLAYER.step_s = DIVE_KICK;
-    g_Player.unk44 = 0;
-    RicSetAnimation(D_8015577C);
+    RicSetAnimation(s_DiveAnim);
+    RicCreateEntFactoryFromEntity(g_CurrentEntity, BP_31, 0);
+    g_Player.unk44 &= ~0x80;
+    PLAYER.velocityY = FIX(6);
     if (RicCheckFacing()) {
         RicSetSpeedX(FIX(4.5));
     }
-    PLAYER.velocityY = FIX(6);
     func_8015CC28();
-    RicCreateEntFactoryFromEntity(g_CurrentEntity, BP_31, 0);
     g_api.PlaySfx(SFX_VO_RIC_ATTACK_B);
-    g_Player.timers[PL_T_12] = 4;
+    Turn();
 }
 
 static void DiveKickStep(void) {
+    if (RicCheckInput(CHECK_GROUND | CHECK_FACING | CHECK_ATTACK | CHECK_GRAVITY_JUMP)) {
+        Unturn(); // landed, or attacked
+        return;
+    }
     if (g_Player.unk44 & 0x80) { // the kick hit (func_80160D2C)
+        Unturn();
         RicSetJump();
         if (!(g_Player.padPressed & PAD_CROSS)) {
             PLAYER.velocityY = FIX(-4.25);
         }
         g_Player.unk44 |= 0x40; // RicStepJump: no cut short when ✕ isn't held
+        s_Bounced = 1;
+        s_JumpsAtBounce = g_CoopAirJumps;
         return;
     }
-    if (g_Player.vram_flag & TOUCHING_GROUND) {
-        RicCreateEntFactoryFromEntity(g_CurrentEntity, BP_SKID_SMOKE, 0);
-        RicSetCrouch(3, PLAYER.velocityX / 2);
-        g_api.PlaySfx(SFX_STOMP_SOFT_A);
-        return;
-    }
-    if (g_Player.vram_flag & (TOUCHING_L_WALL | TOUCHING_R_WALL)) {
-        PLAYER.velocityX = 0;
-    }
-    PLAYER.velocityY = FIX(6);
+    Turn(); // (he may have turned round)
 }
 
 int CoopRicDiveKick(void) {
-    if (PLAYER.step == PL_S_SLIDE_KICK) {
-        if (PLAYER.step_s != DIVE_KICK) {
-            return 0;
-        }
+    if (PLAYER.step == PL_S_SLIDE_KICK && PLAYER.step_s == DIVE_KICK) {
         DiveKickStep();
         return 1;
     }
-    if (COOP_CAN(RELIC_POWER_OF_WOLF) && (g_Player.padPressed & PAD_DOWN) && (g_Player.padTapped & PAD_CROSS) &&
-        !g_Player.unk46 && !g_Player.unk72 && PLAYER.step_s < 0x40 && !(g_Player.vram_flag & TOUCHING_GROUND)) {
+    Unturn();
+    if (PLAYER.step != PL_S_JUMP || g_CoopAirJumps != s_JumpsAtBounce) {
+        s_Bounced = 0;
+    }
+    if (DIVE_ON && COOP_CAN(RELIC_POWER_OF_WOLF) && PLAYER.step == PL_S_JUMP && g_CoopAirJumps &&
+        (PLAYER.step_s == 0 || PLAYER.step_s == 1) && !s_Bounced && !g_Player.unk72 &&
+        (g_Player.padPressed & PAD_DOWN) && (g_Player.padTapped & PAD_CROSS)) {
         DiveKickStart();
         return 1;
     }
     return 0;
+}
+
+// func_80160D2C, his slide kick's hit entity, every frame: in a dive, Maria's hitbox and attack.
+void CoopRicDiveHitbox(Entity* self) {
+    if (PLAYER.step_s != DIVE_KICK) {
+        return;
+    }
+    self->hitboxOffX = 9;
+    self->hitboxOffY = 21;
+    self->hitboxWidth = 4;
+    self->hitboxHeight = 5;
+    self->attackElement = ELEMENT_HIT;
+    self->nFramesInvincibility = 16;
+    self->stunFrames = 16;
+    self->hitEffect = 1;
+    self->attack = g_api.func_800FD664(CoopRicAttack(self, SUBWPN_SLIDE_KICK, DIVE_ATTACK));
 }

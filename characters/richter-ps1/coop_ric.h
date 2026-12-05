@@ -13,6 +13,7 @@ extern unsigned int g_CoopOptions; // included before game.h: no u32 yet
 #define OPT_NO_AIR_JUMPS 0x04000000
 #define OPT_NO_ALUCARD_STATS 0x08000000
 #define OPT_NO_GEAR_EFFECTS 0x10000000 // module/link.h: the castle's gear effects off (#202)
+#define OPT_NO_DIVE_KICK 0x20 // module/link.h: the castle's RULE_NO_DIVE_KICK, Richter's dive kick off (#433)
 
 // A move Alucard's relic unlocks (M8b §3): the relic is found and switched on. With the castle's
 // "Relics teach Richter and Maria" off, they know every move from the start (#168, Tucker).
@@ -21,6 +22,7 @@ struct Entity;
 int CoopRicAttack(struct Entity* entity, int id, int attack); // coop_ric.c
 int CoopRicHeartCost(int cost); // coop_ric.c: the Heart Broach (#202)
 int CoopRicDiveKick(void); // coop_ric.c: his dive kick (#433), from RicMain
+void CoopRicDiveHitbox(struct Entity* self); // coop_ric.c: its hitbox, from func_80160D2C
 // The number of HP a hit took, over the player as Alucard's (#171): the module makes the entity with
 // this id, and the player's entity loop runs DRA's code for it (g_CoopNumberEntity, coop_player.ld).
 #define COOP_ENT_NUMBER 0xCF

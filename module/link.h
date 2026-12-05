@@ -397,6 +397,7 @@ typedef struct {
 #define RULE_BAT_CARRY 0x400        // on, unlike the others: a partner can hang onto the bat (carry.c)
 #define RULE_NO_GEAR_EFFECTS 0x800  // Richter and Maria: Healing Mail, Blood Cloak do nothing for them (character.c, progress.c)
 #define RULE_SAVE_HEALS 0x1000      // on when set: a partner's save at a coffin restores this player's HP and MP too (arrive.c, #301)
+#define RULE_NO_DIVE_KICK 0x2000    // Richter: no dive kick (#433): to his overlay as OPT_NO_DIVE_KICK (character.c)
 #define RULE_OVERLAY_MASK 0xFF000000
 #define OPT_NO_GROWTH 0x01000000      // Richter and Maria: no levels
 #define OPT_NO_RELIC_MOVES 0x02000000 // Richter and Maria: every move from the start (#168)
@@ -424,6 +425,7 @@ extern u16 g_CoopStage; // the stage that's loaded, for anything about the partn
 // The player's own settings (CoopLink.options), per player in the launcher.
 #define OPT_SHORTCUTS 1 // one-button moves (design/M8b §3.2)
 #define OPT_ALUCARD_HUD 4 // Richter and Maria: Alucard's health bar (character.c)
+#define OPT_NO_DIVE_KICK 0x20 // to the overlays only: RULE_NO_DIVE_KICK (characters/richter-ps1/coop_ric.c)
 #define OPT_PARTNER_SIM 2 // M13 spike: the partner simulated by the game's own player code (partner.c)
 // Alucard's spell on each right-stick direction (up, right, down, left): 4 bits each from this
 // bit, SpellIds + 1 (0: none).

@@ -594,7 +594,7 @@ index 391e087..564682a 100644
      switch (self->step) {
      case 0:
 diff --git a/src/ric/pl_blueprints.c b/src/ric/pl_blueprints.c
-index 4fd8301..aef4fe3 100644
+index 4fd8301..60ba98f 100644
 --- a/src/ric/pl_blueprints.c
 +++ b/src/ric/pl_blueprints.c
 @@ -1,5 +1,8 @@
@@ -653,6 +653,16 @@ index 4fd8301..aef4fe3 100644
              }
              if (!isPrologueTimeStopped || (entity->flags & FLAG_UNK_10000)) {
                  entity->pfnUpdate(entity);
+@@ -769,6 +796,9 @@ void func_80160D2C(Entity* self) {
+     if (PLAYER.animCurFrame == 141) {
+         self->hitboxOffY = 12;
+     }
++#ifdef COOP_RIC
++    CoopRicDiveHitbox(self); // his dive kick's (#433): Maria's
++#endif
+ 
+     if (self->hitFlags) {
+         g_Player.unk44 |= 0x80;
 diff --git a/src/ric/pl_collision.c b/src/ric/pl_collision.c
 index 17a7d39..54cfc4c 100644
 --- a/src/ric/pl_collision.c
@@ -688,7 +698,7 @@ index 17a7d39..54cfc4c 100644
            g_Player.colFloor[2].effects & EFFECT_UNK_8000) &&
          !(PLAYER.facingLeft &&
 diff --git a/src/ric/pl_main.c b/src/ric/pl_main.c
-index 0094426..53d65a7 100644
+index 0094426..aca7d4a 100644
 --- a/src/ric/pl_main.c
 +++ b/src/ric/pl_main.c
 @@ -308,6 +308,19 @@ static void CheckBladeDashInput(void) {
@@ -745,38 +755,16 @@ index 0094426..53d65a7 100644
      g_Player.unk4C = 0;
      g_Player.unk72 = func_80156DE4();
  #ifndef VERSION_PSP
-@@ -589,9 +622,19 @@ void RicMain(void) {
-         RicStepCrouch();
-         break;
-     case PL_S_FALL:
+@@ -578,6 +611,9 @@ void RicMain(void) {
+     }
+     g_Player.prev_step = PLAYER.step;
+     g_Player.prev_step_s = PLAYER.step_s;
 +#ifdef COOP_RIC
-+        if (CoopRicDiveKick()) {
-+            break;
-+        }
++    if (!CoopRicDiveKick()) // his dive kick (#433): ran the step itself
 +#endif
-         RicStepFall();
-         break;
-     case PL_S_JUMP:
-+#ifdef COOP_RIC
-+        if (CoopRicDiveKick()) {
-+            break;
-+        }
-+#endif
-         RicStepJump();
-         break;
-     case PL_S_HIGHJUMP:
-@@ -631,6 +674,11 @@ void RicMain(void) {
-         RicStepRun();
-         break;
-     case PL_S_SLIDE_KICK:
-+#ifdef COOP_RIC
-+        if (CoopRicDiveKick()) {
-+            break;
-+        }
-+#endif
-         RicStepSlideKick();
-         break;
-     case PL_S_BLADEDASH:
+     switch (PLAYER.step) {
+     case PL_S_STAND:
+         RicStepStand();
 diff --git a/src/ric/pl_steps.c b/src/ric/pl_steps.c
 index a17c742..1cb7e86 100644
 --- a/src/ric/pl_steps.c
