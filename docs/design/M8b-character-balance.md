@@ -120,7 +120,7 @@ Facts marked **(code)** are from the decomp (`src/ric`, `src/maria`, `src/dra`, 
 | **Leap Stone** | Double jump | **Backflip** (his second jump) | **Double jump** | Gate an existing move |
 | **Gravity Boots** | Super jump | **High jump** (and its 80-damage rise) | **High jump** | Gate |
 | **Soul of Wolf** | Wolf: fast, through low gaps | **Slide** | **Slide** | Gate |
-| **Power of Wolf** | Wolf dash attack | **Slide kick** | **Dive kick** (with bounce) | Gate |
+| **Power of Wolf** | Wolf dash attack | **Slide kick** and **dive kick** (Maria's, but from any jump: ↓ + ✕ in the air, bounces off a hit; a castle rule; #433) | **Dive kick** (with bounce) | Gate; Richter's dive kick is new |
 | **Skill of Wolf** | Wolf attacks | **Blade dash** | **Blade dash** (Guardian Knuckle) | Gate |
 | **Soul of Bat** | Flight | **Chained backflips:** each backflip re-arms the next, so he climbs like a bat flies, slower | **Cardinal's wings:** the double jump re-arms, so she climbs indefinitely | Small change: reset the second-jump flag |
 | **Form of Mist** | Mist: through grates, brief invulnerability | **Mist Step** (borrowed) | **Mist Step** (borrowed) | New: §3.1 |

@@ -584,6 +584,131 @@ NO1, TELESCOPE_ROOM, TELESCOPE_X, TELESCOPE_Y = 0x01, 24, 339, 160  # the Outer 
 STR_TOTAL = 0x80097BD8  # g_Status.statsTotal[STAT_STR]
 
 
+POWER_OF_WOLF = 5  # RELIC_POWER_OF_WOLF
+PL_S_CROUCH, PL_S_JUMP, PL_S_SLIDE_KICK = 2, 4, 26  # src/ric/ric.h: his steps
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def richter_dive_kick(run):
+    """#433: with Power of Wolf, Richter's ↓ + ✕ in a jump is Maria's dive kick (from any jump, not
+    only after a double jump as hers): down at 6 px a frame and forward at 4.5, the jump's gravity, her
+    hitbox under his feet, and his slide kick's pose turned a quarter clockwise. Not without the relic,
+    not with the castle's rule off; it hurts an enemy and bounces him back up."""
+    import struct
+    from link.mailbox import RULE_NO_DIVE_KICK
+    e, mb = run.emu, mailbox(run)
+    reload_as(run, mb, CHAR_RICHTER)
+    run.step(30)
+    start = e.save_state()  # the entrance: no enemy near, no ceiling
+
+    def state():
+        raw = e.read_bytes("g_Entities", 0x30)
+        step, step_s = struct.unpack_from("<HH", raw, 0x2C)
+        return dict(step=step, step_s=step_s, vx=struct.unpack_from("<i", raw, 0x08)[0], vy=struct.unpack_from("<i", raw, 0x0C)[0],
+                    turned=bool(raw[0x19] & 4), rotate=struct.unpack_from("<h", raw, 0x1E)[0])
+
+    def top(pad):
+        """To the jump's top, ✕ held (a full jump) or not (a hop)."""
+        for _ in range(60):
+            if state()["vy"] > -0x8000:
+                break
+            run.step(1, pad)
+
+    def jump_and_press(air_jump=False, d="right", hop=False):
+        """A running jump; with air_jump, ↓ + ✕ near its top (his second jump: Maria's double jump,
+        a hop with hop: the hall's ceiling is low); then ↓ + ✕ near that one's top: the press a dive takes."""
+        hold = d if hop else "cross+" + d
+        run.step(3, d)
+        run.step(1, "cross+" + d)
+        top("cross+" + d)
+        if air_jump:
+            run.step(1, d)
+            run.step(1, "cross+down+" + d)
+            top(hold)
+        run.step(1, d)
+        run.step(1, "cross+down+" + d)
+
+    def dive(relics, air_jump=False, off=0, frames=40):
+        e.load_state(start)
+        mb.set_rules(off=off)
+        for r in relics:
+            e.write(STATUS, RELIC_ON, "<B", r)
+        run.step(2)
+        jump_and_press(air_jump)
+        seen = []
+        for _ in range(frames):
+            seen.append(state())
+            run.step(1, "down+right")
+        return seen
+
+    def dived(seen):
+        return [s for s in seen if s["step"] == PL_S_SLIDE_KICK]
+
+    run.expect(not dived(dive((LEAP_STONE,))), "without Power of Wolf, no dive")
+    run.expect(not dived(dive((LEAP_STONE, POWER_OF_WOLF), off=RULE_NO_DIVE_KICK)), "nor with the castle's rule off")
+    run.expect(dived(dive((LEAP_STONE, POWER_OF_WOLF), air_jump=True, frames=4)), "after his second jump too")
+
+    kicked = dive((POWER_OF_WOLF,))  # one jump, and no Leap Stone
+    diving = dived(kicked)
+    vys = [s["vy"] for s in diving]
+    want = [min(6 * 65536 + 28 * 512 * i, 7 * 65536) for i in range(len(vys))]  # FIX(6), then + FIX(28/128) a frame, to FIX(7)
+    run.expect(diving and all(s["step_s"] == 1 for s in diving) and vys == want,
+               "after one jump he dives: down at 6, then the jump's gravity, as Maria", vy=[v / 65536 for v in vys])
+    run.expect(diving and all(s["vx"] == 9 * 32768 for s in diving), "forward at 4.5 with a direction held",
+               vx=[s["vx"] / 65536 for s in diving[:3]])
+    run.expect(all(s["turned"] and s["rotate"] == 0x400 for s in diving), "his kick pose turned a quarter clockwise",
+               first=diving[:1])
+    after = kicked[len(kicked) - 1]
+    run.expect(after["step"] == PL_S_CROUCH and not after["turned"] and after["rotate"] == 0,
+               "he lands crouching, the right way up", last=after)
+
+    # the hitbox, and the bounce: in the hall, the toughest zombie put on the kick while it dives (pin_target's way)
+    e.load_state(start)
+    mb.set_rules(off=0)
+    mb.command(CMD_ARRIVE, NO3, HALL_ROOM, 700, 200)
+    wait(run, lambda: (lambda p: p.room_id == HALL_ROOM and p.flags & IN_PLAY and not p.flags & BUSY)(
+        mb.self_presence()), 900, "arrived in the hall")
+    run.step(90)
+    for r in (LEAP_STONE, POWER_OF_WOLF):
+        e.write(STATUS, RELIC_ON, "<B", r)
+    run.step(2)
+    jump_and_press()
+    run.step(1, "down")
+    raw = e.read_bytes("g_Entities", 0xBC * 256)
+    kick = next((s * 0xBC for s in range(4, 64) if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0]
+                 and raw[s * 0xBC + 0x46] and struct.unpack_from("<H", raw, s * 0xBC + 0x3C)[0]), None)
+    foes = [(struct.unpack_from("<h", raw, t * 0xBC + 0x3E)[0], t) for t in range(64, 256)
+            if struct.unpack_from("<H", raw, t * 0xBC + 0x26)[0] and 0 < struct.unpack_from("<h", raw, t * 0xBC + 0x3E)[0] < 32767]
+    run.expect(kick is not None and foes, "the kick has a live hitbox, and the hall has an enemy", foes=len(foes), now=state())
+    box = struct.unpack_from("<hh", raw, kick + 0x10) + (raw[kick + 0x46], raw[kick + 0x47])
+    run.expect(box == (9, 21, 4, 5), "Maria's hitbox: under his feet, 9 forward and 21 down, 8 by 10", box=box)
+    t = max(foes)[1] * 0xBC
+    hp0 = struct.unpack_from("<h", raw, t + 0x3E)[0]
+    bounced, trail = None, []
+    for i in range(20):
+        raw = e.read_bytes("g_Entities", 0xBC * 256)
+        offx, offy = struct.unpack_from("<hh", raw, kick + 0x10)
+        facing = raw[kick + 0x14]
+        kx, ky = struct.unpack_from("<h", raw, kick + 2)[0], struct.unpack_from("<h", raw, kick + 6)[0]
+        tox, toy = struct.unpack_from("<hh", raw, t + 0x10)
+        e.write("g_Entities", kx + (-offx if facing else offx) - tox, "<h", t + 2)
+        e.write("g_Entities", ky + offy - toy, "<h", t + 6)
+        e.write(0x80072F1C, 60, "<h")  # g_Player.timers[PL_T_INVINCIBLE]: the zombie on his feet mustn't hit him first
+        run.step(1, "down")
+        now = state()
+        trail.append((now["step"], now["step_s"], now["vy"] >> 12, e.read(0x80072F64, "<H"), e.read("g_Entities", "<h", t + 0x3E)))
+        if now["step"] == PL_S_JUMP and now["vy"] < 0:
+            bounced = (i, now)
+            break
+    hp1 = e.read("g_Entities", "<h", t + 0x3E)
+    run.expect(hp1 < hp0, "the kick hurts the enemy it meets", hp=(hp0, hp1))
+    run.expect(bounced is not None and bounced[1]["vy"] == -(4 * 65536 + 16384) and not bounced[1]["turned"],
+               "and bounces him back up at 4.25, the right way up", bounced=bounced, now=state(), trail=trail)
+    from coop_env import TOOLS
+    (TOOLS["out"] / run.name).mkdir(parents=True, exist_ok=True)
+    e.screenshot().save(TOOLS["out"] / run.name / "bounce.png")
+
+
 @scenario(start="entrance", disc=COOP_DISC)
 def richter_backflips_turn(run):
     """#198 and #199: with Soul of Bat, Richter's chained backflips go the way the player holds,
@@ -819,11 +944,14 @@ def curse_stops_attacks(run, ch):
     run.expect(cursed * 4 < free and e.read(CURSE_MARK, "<I") & 1, "cursed: □ swings nothing", sounds=cursed, free=free, mark=e.read(CURSE_MARK, "<I"))
     run.step(0x400)
     back = _swing_sounds(run, e)
-    run.expect(back * 4 >= free * 3, "it wears off: □ swings again", sounds=back, free=free)
+    # (a swing's sound a press at least: Richter's grunt comes with a swing at random, RicDoAttack)
+    every = min(6, free)
+    run.expect(back >= every, "it wears off: □ swings again", sounds=back, free=free)
     e.load_state(start)
     e.write(ELEMENTS_IMMUNE, ELEMENT_CURSE, "<H")
     _curse_hit(run, e)
-    run.expect(_swing_sounds(run, e) * 4 >= free * 3, "immune: no curse")
+    immune = _swing_sounds(run, e)
+    run.expect(immune >= every and not e.read(CURSE_MARK, "<I") & 1, "immune: no curse", sounds=immune, free=free)
 
 
 LEATHER_SHIELD = 5

@@ -115,8 +115,10 @@ def new(target, ref, rebuild):
     # the decomp builds this worktree's code, with this worktree's hooks
     wd = env / "src" / "sotn-decomp"
     coop = wd / "mods" / "co-op"
-    if coop.is_symlink() or coop.exists():
+    if coop.is_symlink() or coop.is_file():
         coop.unlink()
+    elif coop.exists():  # a checkout whose decomp holds the mod itself, not a link to it
+        shutil.rmtree(coop)
     coop.symlink_to(target)
     run("git", "checkout", "-q", "--", ".", ":!disks", cwd=wd)
     run("git", "apply", target / "patches" / "sotn-decomp.patch", cwd=wd)

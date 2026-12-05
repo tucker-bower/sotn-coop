@@ -11,7 +11,7 @@ them are zero, so a game with no rules set plays the same.
 from link.mailbox import (OPT_NO_AIR_JUMPS, OPT_NO_ALUCARD_STATS, OPT_NO_GROWTH, OPT_NO_RELIC_MOVES, RULE_BAT_CARRY, RULE_NO_BOSS_PULL,
                           RULE_NO_FAERIE_REVIVE, RULE_NO_FAMILIARS, RULE_NO_GEAR_EFFECTS, RULE_NO_MAP_TELEPORT, RULE_NO_NEAR_TARGET,
                           RULE_NO_OFFHAND, RULE_NO_REVIVE, RULE_NO_SCENE_PULL, RULE_NO_SHARED_GOLD,
-                          RULE_NO_SHARED_LEVEL, RULE_SAVE_HEALS)
+                          RULE_NO_DIVE_KICK, RULE_NO_SHARED_LEVEL, RULE_SAVE_HEALS)
 
 # (id, label, hint, default, min, max, step): a slider, in %. Shown only when the difficulty is
 # Custom (#316): the others set them.
@@ -45,9 +45,10 @@ TOGGLES = (
      True, OPT_NO_GROWTH),
     ("alucard_stats", "Richter and Maria use Alucard's stats",
      "Their damage and defense use STR, INT and gear.", True, OPT_NO_ALUCARD_STATS),
-    ("relic_moves", "Relics unlock Richter's and Maria's moves", "Their moves are locked behind obtaining relics.",
+    ("relic_moves", "Relics unlock Richter's and Maria's moves", "Alucard's relics unlock their moves: Help › Relics and moves.",
      True, OPT_NO_RELIC_MOVES),
     ("air_jumps", "Extra jumps", "Double and high jumps from Alucard's relics.", True, OPT_NO_AIR_JUMPS),
+    ("dive_kick", "Richter's dive kick", "With Power of Wolf: Down + Cross in a jump.", True, RULE_NO_DIVE_KICK),
     ("offhand", "Weapons in Richter's and Maria's hands", "Square uses the first hand, Circle the second.", True,
      RULE_NO_OFFHAND),
     ("familiars", "Familiars for Richter and Maria", "Familiar cards work for them.", True, RULE_NO_FAMILIARS),
@@ -107,7 +108,7 @@ GROUPS = (
     ("Sharing", ("shared_level", "shared_gold", "save_heals")),
     ("Falling and reviving", ("revive", "faerie_revive")),
     ("Staying together", ("boss_pull", "scene_pull", "map_teleport", "near_target")),
-    ("Richter and Maria", ("growth", "alucard_stats", "relic_moves", "air_jumps", "offhand", "familiars", "gear_effects")),
+    ("Richter and Maria", ("growth", "alucard_stats", "relic_moves", "air_jumps", "dive_kick", "offhand", "familiars", "gear_effects")),
     ("Extras", ("bat_carry", "pvp", "remap")),
 )
 

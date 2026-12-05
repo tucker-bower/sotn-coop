@@ -309,7 +309,7 @@ static const MoveNews s_MoveNews[] = {
     {RELIC_LEAP_STONE, "Backflip unlocked", "Double jump unlocked"},
     {RELIC_GRAVITY_BOOTS, "High jump unlocked", "High jump unlocked"},
     {RELIC_SOUL_OF_WOLF, "Slide unlocked", "Slide unlocked"},
-    {RELIC_POWER_OF_WOLF, "Slide kick unlocked", "Dive kick unlocked"},
+    {RELIC_POWER_OF_WOLF, "Slide and dive kicks unlocked", "Dive kick unlocked"},
     {RELIC_SKILL_OF_WOLF, "Blade dash unlocked", "Blade dash unlocked"},
     {RELIC_SOUL_OF_BAT, "Chained backflips unlocked", "Endless double jump unlocked"},
     {RELIC_FORM_OF_MIST, "Mist step unlocked", "Mist step unlocked"},
@@ -337,7 +337,8 @@ static void MoveNewsUpdate(void) {
         found = (g_Status.relics[m->relic] & RELIC_FLAG_FOUND) != 0;
         if (s_For == (s32)c && found && !s_Found[i] &&
             !(m->relic == RELIC_LEAP_STONE && RULE_OFF(OPT_NO_AIR_JUMPS))) {
-            CoopMessage(c == CHAR_RICHTER ? m->ric : m->mar);
+            CoopMessage(c != CHAR_RICHTER ? m->mar
+                        : m->relic == RELIC_POWER_OF_WOLF && RULE_OFF(RULE_NO_DIVE_KICK) ? "Slide kick unlocked" : m->ric);
         }
         s_Found[i] = found;
     }
@@ -896,7 +897,8 @@ void CharacterFrame(void) {
 
     // for the player overlays, with the castle's rules for them
     g_CoopOptions = g_CoopLink.options | (g_CoopLink.rulesOff & RULE_OVERLAY_MASK) |
-                    (RULE_OFF(RULE_NO_GEAR_EFFECTS) ? OPT_NO_GEAR_EFFECTS : 0);
+                    (RULE_OFF(RULE_NO_GEAR_EFFECTS) ? OPT_NO_GEAR_EFFECTS : 0) |
+                    (RULE_OFF(RULE_NO_DIVE_KICK) ? OPT_NO_DIVE_KICK : 0);
     DoorWalkGround();
     ArenaWalls();
 
