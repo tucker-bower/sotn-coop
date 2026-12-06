@@ -96,7 +96,7 @@ def sotn_ultimate_choices_are_the_castles(run):
                choice=hex(b.read(CHOICES, "<B")))
 
 
-OVERLAY_ROW = 192  # module/overlay_table.h's OverlayInfo
+OVERLAY_ROW = 224  # module/overlay_table.h's OverlayInfo (decor[24] since #440)
 HAND_COUNT = 0x80097964 + 0x26  # g_Status.equipHandCount[]: before saveName, where retail's is
 ITEM_ASTRAL_DAGGER = 0xA9 + 5   # game_mod.h: its new hand items are 169..175
 CASTLE_FLAG_ASTRAL_DAGGER = 816 + 1  # the Cursed Prison's find 1 (its e_collect.c HEART_DROP_CASTLE_FLAG 816)
