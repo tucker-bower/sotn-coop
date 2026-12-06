@@ -62,7 +62,7 @@ As built (D239, D243). Each row's test is in `harness/session_ultimate.py`.
 
 | Area | Ultimate | In co-op | Test |
 |---|---|---|---|
-| Player Select | A screen after name entry: character, balance, dub, boss looks | Passed through as Alucard; the lobby picks the character | `sotn_ultimate_player_select_is_alucards` |
+| Player Select | A screen after name entry: character, balance, dub, boss looks | Passed through as Alucard; the lobby picks the character | `ui_sotn_ultimate` |
 | Balance, dub, boss looks | Player Select, kept in the save's choice byte | Castle rules, written into both games every frame | `sotn_ultimate_choices_are_the_castles` |
 | "Ultimate settings" (System screen, Alucard) | Changes those four in play | Hidden: its code's magic is cleared, so the System screen is retail's | `sotn_ultimate_settings_row_hidden` |
 | Cutscene skip | START skips any scene | START is co-op's vote; once everyone in the scene has voted, the game's own skip runs in each game (alone: at once) | `sotn_ultimate_scene_skip_together`, `_alone` |

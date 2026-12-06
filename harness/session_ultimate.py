@@ -158,35 +158,6 @@ def sotn_ultimate_finds_are_shared(run):
                "switching them off is B's own: A's stay as A left them")
 
 
-PLAYER_ALUCARD, GAME_MAIN_MENU, GAME_PROLOGUE = 0, 8, 5  # g_PlayableCharacter; g_GameState: name entry, the opening video
-
-
-@scenario(None, disc=ULT[0])
-def sotn_ultimate_player_select_is_alucards(run):
-    """A new game on Ultimate's disc goes through its Player Select by itself, as Alucard (coop.c's
-    UltimatePlayerSelect): co-op's world is Alucard's whoever plays, and the castle makes Ultimate's
-    choices. The player here presses only Right, which would pick Richter, and the game still starts
-    the prologue with Alucard's world."""
-    e = run.emu
-    for _ in range(6000):
-        if e.read("g_GameState") == 1:  # the title
-            break
-        run.step(1)
-    for frames, pad in ((600, ""), (2, "start"), (360, ""), (2, "cross"), (300, ""), (2, "cross"), (120, ""),
-                        (2, "cross"), (20, ""), (2, "start")):  # launcher/app.py NEW_GAME_INPUTS
-        run.step(frames, p1=pad)
-    seen = False
-    for i in range(1200):
-        seen |= e.read("g_GameState") == GAME_MAIN_MENU and e.read("g_GameEngineStep") == 0x13
-        if e.read("g_GameState") == GAME_PROLOGUE:
-            break
-        run.step(1, p1="right" if i % 20 < 2 else "")
-    run.expect(seen, "Ultimate's Player Select came up")
-    run.expect(e.read("g_GameState") == GAME_PROLOGUE, "and the game started by itself", state=e.read("g_GameState"))
-    run.expect(e.read("g_PlayableCharacter") == PLAYER_ALUCARD, "with Alucard's world",
-               character=e.read("g_PlayableCharacter"))
-
-
 HEARTS_U, SUBWEAPON_U = 0x80097BA8 + STATUS_ULTIMATE_SHIFT, 0x80097BFC + STATUS_ULTIMATE_SHIFT  # Ultimate's g_Status
 
 
