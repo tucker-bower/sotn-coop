@@ -109,6 +109,7 @@ typedef struct {
     bool justMade;      // made this frame: its update and drawing start next frame
     bool teleportSeen;  // the partner's FLIP_TELEPORT_IN, last frame
     bool bodyDied;      // dead here while the partner isn't: made again
+    bool stopped;       // its Stopwatch froze this game's stage, and hasn't lifted it yet (Unfreeze)
     u8 bank;            // its VRAM bank (M17: partner k's is k + 1)
     u8 formApart;
     u16 prevPad;
@@ -1273,9 +1274,21 @@ static void ShowPrims(void) {
     B->flashCount = 0;
 }
 
+// A Richter body's Stopwatch freezes this game's stage too (g_unkGraphicsStruct.D_800973FC), and
+// only its own end lifts it. The partner leaving the room took the body, and its Stopwatch, before
+// that: the enemies here stood frozen for good (report 20261206-000023, in a save room).
+static void Unfreeze(Body* b) {
+    if (b->stopped) {
+        b->stopped = false;
+        g_unkGraphicsStruct.D_800973FC = 0;
+    }
+}
+
 // The body leaves: its primitives go back to the game, unless a stage load freed them all.
 static void Drop(void) {
     s32 i;
+
+    Unfreeze(B);
 
     if (B->made && !B->reloaded) {
         ShowPrims();
@@ -1388,6 +1401,7 @@ void PartnerFrame(void) {
         g_CoopBodiesMade = 0;
         for (k = 0; k < COOP_PARTNERS; k++) {
             s_Bodies[k].reloaded = true;
+            Unfreeze(&s_Bodies[k]);
             s_Bodies[k].made = false;
             s_Bodies[k].primCount = 0;
             s_Bodies[k].flashCount = 0;
@@ -1451,7 +1465,7 @@ static void Pull(const CoopPresence* p) {
 extern s32 D_80137960, D_80137964, D_80137968; // DRA (5D5BC.c): LEVEL UP news still to show
 #define ULT_HOLDER_ITEM 10 // g_Status.saveName[10]: SOTN Ultimate's Holder item (its MOD_HOLDER_ITEM)
 static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
-    s32 exp, levelNews[3], freeze;
+    s32 exp, levelNews[3], freeze, stopped;
     u8 holder;
     Pad pad0;
     u32 options;
@@ -1507,6 +1521,7 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     levelNews[1] = D_80137964;
     levelNews[2] = D_80137968;
     freeze = g_unkGraphicsStruct.unk28;
+    stopped = g_unkGraphicsStruct.D_800973FC;
     g_Status.exp = 0;
     D_80137960 = D_80137964 = D_80137968 = 0;
     // SOTN Ultimate's Holder (its third hand, in g_Status.saveName[10], outside the status the body
@@ -1529,6 +1544,9 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     D_80137964 = levelNews[1];
     D_80137968 = levelNews[2];
     g_unkGraphicsStruct.unk28 = freeze;
+    if (g_unkGraphicsStruct.D_800973FC != stopped) { // its Stopwatch froze the stage, or lifted it
+        B->stopped = g_unkGraphicsStruct.D_800973FC != 0;
+    }
     for (i = 1; i < 64; i++) { // its weapons' and familiar's entities: not its to run (WeaponsOff)
         if (HiddenWeapon(&g_Entities[i])) {
             DestroyEntity(&g_Entities[i]);

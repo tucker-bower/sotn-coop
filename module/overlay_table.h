@@ -16,7 +16,7 @@ typedef struct {
     u32 bssStart;
     u32 bssSize;
     OverlayHelper helpers[3];
-    u32 decor[16]; // scenery update functions (0 ends the list): guest runs them itself
+    u32 decor[24]; // scenery update functions (0 ends the list): guest runs them itself
     u32 layout[4]; // layout spawner cursors: horizontal, vertical, and their directions (0 = none)
     u32 bottomText; // BottomCornerText(u8* str, u8 leftAlign): the item-pickup text box, or 0
     OverlayHelper solid; // GetPlayerCollisionWith: patched to the module's copy (solid.c)
