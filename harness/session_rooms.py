@@ -508,3 +508,122 @@ def partner_wolf_turns_alone_alucard_and_alucard(run):
     run.expect(turned[-1][1][1] == 1, "B's wolf turned left", b=turned[-1][1])
     run.expect(turned[-1][2][1] == 1, "A's body of B faces left", body=turned[-1][2])
 
+
+
+NO4 = 0x09
+NO4_ICE_LAKE = 176  # NO4's room (30,37): the floating ice platforms, the lake under them, the cavern's parallax
+ICE_PLATFORM_ID = 0x38  # NO4's EntityFloatingIcePlatform (src/st/no4/first_c_file.c)
+
+
+def _ents(g, ids):
+    sx, sy = g.read("g_Tilemap", "<h", 0xA), g.read("g_Tilemap", "<h", 0xE)
+    out = []
+    for slot in range(64, 256):
+        eid = g.read("g_Entities", "<H", slot * ENTITY_SIZE + 0x26)
+        if eid in ids:
+            out.append((slot, eid, g.read("g_Entities", "<h", slot * ENTITY_SIZE + 2) + sx,
+                        g.read("g_Entities", "<h", slot * ENTITY_SIZE + 6) + sy))
+    return out
+
+
+CAVERN_SCENERY = (0x1C, 0x1D, 0x1E, 0x1F, 0x20)  # NO4's cavern water and parallax (src/st/cavern_bg_effects.h)
+PRIM_SIZE = 0x34  # Primitive (include/primitive.h)
+
+
+def _prims(g, slot):
+    """(x0, y0, x3, y3) of each primitive the entity in slot draws."""
+    e = g.addr("g_Entities") + slot * ENTITY_SIZE
+    if not g.read(e, "<I", 0x34) & 0x800000:  # FLAG_HAS_PRIMS
+        return []
+    out, at = [], g.addr("g_PrimBuf") + g.read(e, "<i", 0x64) * PRIM_SIZE
+    for _ in range(64):
+        if not at:
+            break
+        raw = g.read_bytes(at, PRIM_SIZE)
+        x0, y0 = struct.unpack_from("<hh", raw, 8)
+        x3, y3 = struct.unpack_from("<hh", raw, 0x2C)
+        if not raw[0x32] & 8:  # DRAW_HIDE
+            out.append((x0, y0, x3, y3))
+        at = struct.unpack_from("<I", raw, 0)[0]
+    return out
+
+
+def _scenery(g):
+    """{slot: (id, the primitives it draws)} for the cavern's water and parallax in g."""
+    return {slot: (eid, _prims(g, slot)) for slot, eid, x, y in _ents(g, CAVERN_SCENERY)}
+
+
+@session_scenario(characters=(0, 0))
+def shared_room_cavern_parallax_alucard_and_alucard(run):
+    """Report 20261205-200953 (1.5.6, online): "backgrounds and water follow the 2nd player instead
+    of the 1st player, causing parallaxes to become black and water to be invisible". Underground
+    Caverns' water and parallax draw from the camera, so a guest copying the authority's drew them
+    for the authority's camera. In the lake room, B is the guest a screen from A: its cavern
+    scenery draws as B's game draws it alone, once A has gone."""
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    arrive(run, a, NO4, NO4_ICE_LAKE, 2071, 150)
+    arrive(run, b, NO4, NO4_ICE_LAKE, 2226, 80)
+    run.step(60)
+    run.expect(b.mailbox("self_presence").role == 2, "B is the guest", role=b.mailbox("self_presence").role)
+    guest = _scenery(b)
+    arrive(run, a, NO4, NO4_ICE_LAKE, 200, 100)  # a whole room away: B runs the room itself
+    for t in range(300):
+        run.step(1)
+        if b.mailbox("self_presence").role != 2:
+            break
+    run.step(30)
+    alone = _scenery(b)
+    run.expect(any(p for _, p in alone.values()), "B's game draws the cavern's scenery", alone=alone)
+    differ = {k: (guest.get(k), v) for k, v in alone.items() if guest.get(k) != v}
+    run.expect(not differ, "the guest drew it as its own game does", differ=differ)
+
+
+@session_scenario(characters=(0, 1))
+def shared_room_ice_platform_ahead_alucard_and_richter(run):
+    """Report 20261206-000739 (1.5.6, online): "Platform working for 1 player while remaining
+    players fall through ... Only way for other player to use is for initial player to leave room".
+    A guest a screen ahead widens the authority's windows, but the stage's spawner only brings
+    objects in as its own camera scrolls, so with the authority standing still the next ice
+    platform over the lake never appeared: the guest fell in. Alucard waits on the shore; Richter,
+    the guest, lands on the second platform and stands on it."""
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    arrive(run, a, NO4, NO4_ICE_LAKE, 200, 100)
+    run.step(30)
+    arrive(run, b, NO4, NO4_ICE_LAKE, 424, 120)
+    run.step(90)
+    p = b.mailbox("self_presence")
+    run.expect(p.role == 2, "Richter is the guest", role=p.role)
+    run.expect([x for _, _, x, _ in _ents(a, (ICE_PLATFORM_ID,))].count(424) == 1, "Alucard's game has the second platform",
+               platforms=_ents(a, (ICE_PLATFORM_ID,)))
+    run.expect(p.stand_slot and b.snapshot()["world_y"] < 150, "Richter stands on it, out of the lake",
+               stand=p.stand_slot, y=b.snapshot()["world_y"])
+
+
+STAGE_FROZEN = 0x800973FC  # g_unkGraphicsStruct.D_800973FC: the stage's enemies stand still (a Stopwatch)
+SUBWEAPON, HEARTS = 0x80097BFC, 0x80097BA8  # g_Status
+SUBWPN_STOPWATCH = 6
+
+
+@session_scenario(characters=(0, 1))
+def partner_stopwatch_ends_when_partner_leaves_alucard_and_richter(run):
+    """Report 20261206-000023 (1.5.6, online): "Partner stop watched in save room enemies are
+    perpetually frozen". Richter's body runs his code in Alucard's game, so his Stopwatch freezes
+    Alucard's stage too, and his Stopwatch's end lifts it. Richter throws it beside Alucard and
+    leaves the room at once: Alucard's enemies move again, and stay moving."""
+    from session_shared import into_hall
+    a, b = run.s.a, run.s.b
+    into_hall(run)
+    b.write(SUBWEAPON, SUBWPN_STOPWATCH, "<i")
+    b.write(HEARTS, 99, "<i")
+    run.step(10)
+    froze = []
+    for t in range(20):
+        run.step(1, ("", "up+square"))
+        froze.append(a.read(STAGE_FROZEN, "<B"))
+    run.expect(any(froze), "Richter's Stopwatch freezes Alucard's stage too", frozen=froze)
+    arrive(run, b, NO4, NO4_ICE_LAKE, 200, 100)
+    run.step(600)
+    run.expect(not a.read(STAGE_FROZEN, "<B"), "Alucard's stage moves again after Richter has gone",
+               frozen=a.read(STAGE_FROZEN, "<B"))

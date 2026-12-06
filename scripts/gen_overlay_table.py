@@ -48,7 +48,17 @@ DECOR = re.compile(r"Entity(RedDoor|SealedDoor|LockCamera|LightningThunder|Backg
                    r"StainedGlass|StainedGlassBackground|CavernBackground\w*|NightSky|BgColumnsParallax\w*|"
                    r"DeepBackgroundArch|DistantBookshelves|PurpleBrickScrollingBackground|Fog|DeathSkySwirl|"
                    r"BridgeBackgroundPiece|R?WarpRoom)")
-MAX_DECOR = 16
+# Underground Caverns' water surfaces, parallax layers and waterfall (NO4 and BO3 include them) are
+# scenery too, but the decomp names most of them func_us_*: they're every entity update in
+# src/st/cavern_bg_effects.h but its push block (#440: a guest drew the authority's, for the
+# authority's camera, black parallax and water out of place).
+# The inverted castle's (and SOTN Ultimate's BO3) copies end in _from_no4; RNO4 has three of its own
+# in their places (its EntityUpdates 0x1C-0x2C). Only these overlays: func_us_ names, which come
+# from addresses, repeat across other stages for other things.
+CAVERN_EFFECTS = "src/st/cavern_bg_effects.h"
+CAVERN_NOT_DECOR = {"EntityWaterBox"}
+CAVERN_STAGES = {"stno4": set(), "bobo3": set(), "strno4": {"func_us_801C5364", "func_us_801C5C78", "func_us_801C5EE4"}}
+MAX_DECOR = 24  # overlay_table.h OverlayInfo.decor
 # The layout spawner's cursors (src/st/create_entity.h). A guest's are copies of the
 # authority's (they're in the BSS), so a guest that takes the room over re-seats them for its
 # own camera (playtest 1: killed wolves came back).
@@ -93,6 +103,8 @@ def rows(root, ids):
     build = root / "build/us"
     out = {}
     maps = sorted(build.glob("*.map"))
+    effects = (ROOT / CAVERN_EFFECTS).read_text()
+    cavern = set(re.findall(r"^void (\w+)\(Entity\* self\)", effects, re.M)) - CAVERN_NOT_DECOR
     if root == ULT_ROOT:
         maps += [build / f"mod/{d.split('/')[1]}/{name}.map" for name, (_, d) in ULT_STAGES.items()]
     for mp in maps:
@@ -112,7 +124,8 @@ def rows(root, ids):
             continue
         elf = mp.with_suffix(".elf")
         helpers = ", ".join(f"{{0x{sym[h]:08X}, 0x{first_word(elf, sym[h]):08X}}}" for h in HELPERS)
-        decor = sorted({a for n, a in sym.items() if DECOR.fullmatch(n)})
+        caves = cavern | CAVERN_STAGES[name] if name in CAVERN_STAGES else set()
+        decor = sorted({a for n, a in sym.items() if DECOR.fullmatch(n) or n.removesuffix("_from_no4") in caves})
         assert len(decor) < MAX_DECOR, (name, len(decor))
         decor = "{" + ", ".join(f"0x{a:08X}" for a in decor) + "}"
         cursors = "{" + ", ".join(f"0x{sym.get(c, 0):08X}" for c in CURSORS) + "}"

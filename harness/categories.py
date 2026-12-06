@@ -130,6 +130,8 @@ EVERYDAY = {
     "ultimate_richter_familiar_card_stays_off",
     "partner_body_draws_its_own_pose_alucard_and_alucard", "ultimate_richter_keeps_his_colours_with_a_weapon",
     "partner_wolf_turns_alone_alucard_and_alucard", "netplay_partner_spell_voice_once_alucard_and_alucard",
+    "shared_room_cavern_parallax_alucard_and_alucard", "shared_room_ice_platform_ahead_alucard_and_richter",
+    "partner_stopwatch_ends_when_partner_leaves_alucard_and_richter",
     # rules and pvp
     "pvp_death", "pvp_off", "pvp_spawn_protection", "rules_reach_the_game",
     # launcher and mods

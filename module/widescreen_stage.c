@@ -17,6 +17,7 @@
 #define COOP_MODULE
 #include <game.h>
 #include "link.h"
+#include "shared.h"
 
 void FlushCache(void); // main.exe
 
@@ -127,8 +128,7 @@ static void Restore(void) {
     g_CoopStageExtra = 0;
 }
 
-// Each frame: the current stage's windows for the view's extra width (0: the game's own).
-void WidescreenStage(s32 extra) {
+static void PatchWindows(s32 extra) {
     Overlay* o = STAGE_HEADER;
 
     bool ours = s_Count && *s_Patches[0].at == s_Patches[0].is; // (a reload of the stage wipes them)
@@ -159,6 +159,43 @@ void WidescreenStage(s32 extra) {
     }
     g_CoopStageExtra = s_PatchedExtra;
     FlushCache();
+}
+
+// The spawner brings a room's objects in only as the camera scrolls (UpdateRoomPosition), so
+// widening its windows with the camera still brought nothing in: a guest a screen ahead of a
+// standing authority found no platform there, and fell (#441: the Underground Caverns' ice
+// platforms). Grown from `was` to `now`, each side's new width is spawned as if the camera had
+// scrolled that far: the scroll delta seats the spawner's cursor at the old edge.
+static void SpawnWider(Overlay* o, s32 was, s32 now) {
+    s32 dx = g_ScrollDeltaX, dy = g_ScrollDeltaY;
+    s32 scroll = g_Tilemap.scrollX.i.hi;
+    s32 oldLeft = scroll - 64 - was, newLeft = scroll - 64 - now;
+
+    g_ScrollDeltaY = 0;
+    g_ScrollDeltaX = now - was;
+    o->UpdateRoomPosition();
+    if (oldLeft > 0) { // (the spawner stops at x 0: seat it at the old edge from there)
+        g_ScrollDeltaX = -(oldLeft - (newLeft > 0 ? newLeft : 0));
+        o->UpdateRoomPosition();
+    }
+    g_ScrollDeltaX = dx;
+    g_ScrollDeltaY = dy;
+}
+
+// Each frame: the current stage's windows for the view's extra width (0: the game's own).
+void WidescreenStage(s32 extra) {
+    static void* s_Seen; // the stage's code last frame, and its windows' width then
+    static s32 s_SeenExtra;
+    Overlay* o = STAGE_HEADER;
+
+    PatchWindows(extra);
+    // Not a guest: its own spawner is off, and its slots hold the authority's copies.
+    if (s_Seen == (void*)o->Update && s_PatchedExtra > s_SeenExtra && g_GameStep == Play_Default &&
+        SharedRole() != ROLE_GUEST) {
+        SpawnWider(o, s_SeenExtra, s_PatchedExtra);
+    }
+    s_Seen = (void*)o->Update;
+    s_SeenExtra = s_PatchedExtra;
 }
 
 bool WidescreenStagePatched(void) { return s_Count != 0; }
