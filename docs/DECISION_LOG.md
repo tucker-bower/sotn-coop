@@ -295,7 +295,7 @@ The layout spawner's cursors are in the copied stage BSS, so at hand-over they p
 **D66: A prize drop the guest touches is the guest's (replaces D51)** (agent, 2026-10-19)
 - **What changed:** hearts, gold and subweapons are prize drops, the same entity in every stage. When the guest's hit detection marks a mirrored drop as touched, the guest runs that drop's update once. It collects into the guest's own status, with the sound and the text.
 - **The authority:** `EV_TAKEN` tells it to remove its drop without a reward.
-- **Edge cases:** the guest doesn't copy that slot's drop again for half a second, until the authority has removed it. The old subweapon, dropped when you take a new one, reaches the authority through the spawn relay (D57).
+- **Edge cases:** the guest doesn't copy that slot's drop again for half a second, until the authority has removed it. The old subweapon, dropped when you take a new one, is the taken drop itself, turned: `EV_TAKEN` says what the guest's copy became, and the authority's drop becomes it too (#448).
 
 ---
 ## M6 planning (2026-10-19)

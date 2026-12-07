@@ -267,6 +267,9 @@ A game parked in the BIOS (pc 0xBFC0xxxx, sp near 0x8444, a black screen) took a
 
 **Was it in the partner's body's frame?** The body runs with its own state swapped into the game's (`partner.c` Swap): entity 0 is the body, and slots 1-63 are its entities. If entity 0's screen position matches the partner's presence rather than the player's own, the game stopped in the body's frame, and a bad entity there is the body's (reports 20261123-151252 and -222820: the body's dropped Pot Roast).
 
+## SOTN Ultimate re-points Richter's load
+Ultimate's DRA (its `src/dra/cd.c`) sets `g_LbaBinRichter` to its own RIC.BIN (or RIC2.BIN, MARIA.BIN) as each `CdFile_RichterPrg` load starts, over anything the module set before. So on its disc a load always brings Ultimate's file into Richter's slot; Co-op Richter's code is copied in from `COOPRIC_ADDR` after the load (`character.c`, #447). To tell which code is in the slot, compare RAM at 0x8013C000 with each file.
+
 ## Loading an F9 report's state
 A report's state won't load as it is: the disc's path is blanked, in the header and in a trailer after the data. `harness/replay.py` points both at this machine's disc. `scripts/read_report.py` prints who was where from a report's memory, without an emulator.
 

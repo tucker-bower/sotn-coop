@@ -611,3 +611,25 @@ def sotn_ultimate_widescreen_own_areas(run):
                     bad.append((name, slot, hex(eid), x))
     run.expect(len(tried) >= 4, "entities tried in both areas", tried=tried)
     run.expect(not bad, "each lives where the wide spawner brings things in", bad=bad)
+
+
+FAERIE_CARD, RELIC_ON = 0x14, 3  # RELIC_FAERIE_CARD; found and on (g_Status.relics: before saveName, as retail's)
+
+
+@scenario("entrance", disc=ULT[0])
+def sotn_ultimate_richter_familiar(run):
+    """Report 20261206-131301 (1.5.7): on Ultimate's disc, Co-op Richter loaded a save with the
+    Faerie Card on, and the game hung a second later: the faerie's entity (0xD1) ran from past the
+    end of Richter's own entity table (0x00090001). As on retail's disc (familiar_faerie_potion), a
+    load with a card on brings the familiar out, and the game runs on."""
+    from scenarios_m8 import mailbox, reload_as
+    e, mb = run.emu, mailbox(run)
+    e.write(0x80097964 + FAERIE_CARD, RELIC_ON, "<B")
+    reload_as(run, mb, 1)
+    timer = e.read("g_Timer")
+    run.step(300)
+    familiar = [(s, hex(e.read("g_Entities", "<I", s * 0xBC + 0x28))) for s in range(4, 64)
+                if 0xD0 <= e.read("g_Entities", "<H", s * 0xBC + 0x26) < 0xE0]
+    run.expect(e.read("g_Timer") - timer > 250, "the game runs on", timer=(timer, e.read("g_Timer")))
+    run.expect(familiar and all(int(u, 16) >> 24 == 0x80 for _, u in familiar),
+               "the faerie comes out, running her own code", familiar=familiar)
