@@ -71,6 +71,55 @@ def guest_takes_heart(run):
     run.expect(slot not in drops(a) and slot not in drops(b), "the drop is gone from both worlds")
 
 
+SUBWEAPON = 0x80097BFC  # g_Status.subWeapon (SUBWPN_DAGGER 1, SUBWPN_AXE 2)
+DROP_DAGGER, DROP_AXE = 14, 15  # their prize drops' params (src/st/e_collect.h aluric_subweapons_id)
+
+
+def drop_params(g):
+    import struct
+    raw = g.read_bytes("g_Entities", 0xBC * 256)
+    return {struct.unpack_from("<H", raw, s * 0xBC + 0x30)[0] for s in range(160, 192)
+            if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0] == E_PRIZE_DROP_NO3}
+
+
+@session_scenario()
+def guest_subweapon_swap_drops_the_old(run):
+    """Report 20261206-143440 (1.5.7, #448): online, the guest took a sub-weapon and the old one never
+    dropped. The game turns the taken drop itself into the old sub-weapon, bouncing out; the guest's
+    copy was destroyed with it, and the authority's real one too. B, the guest, holds the dagger and
+    takes an axe dropped in A's world: B has the axe, A's sub-weapon is untouched, and the dagger
+    bounces out in both worlds."""
+    from module import stage_symbol
+    from session_shared import into_hall
+    a, b = run.s.a, run.s.b
+    into_hall(run)
+    run.expect(roles(run.s) == (ROLE_AUTHORITY, ROLE_GUEST), "A is the authority, B the guest", roles=roles(run.s))
+    a.write(SUBWEAPON, 0)
+    b.write(SUBWEAPON, 1)  # the dagger
+    slot = next(k for k in range(160, 192) if not a.read(a.entity(k) + 0x26, "<H"))
+    e = a.entity(slot)
+    a.write_bytes(e, bytes(0xBC))
+    a.write(e, E_PRIZE_DROP_NO3, "<H", 0x26)
+    a.write(e, stage_symbol("stno3", "EntityPrizeDrop"), "<I", 0x28)
+    a.write(e, DROP_AXE, "<H", 0x30)
+    a.write(e, b.snapshot()["world_x"] + 40 - a.read("g_Tilemap", "<h", 0xA), "<h", 2)
+    a.write(e, b.snapshot()["world_y"] - 40 - a.read("g_Tilemap", "<h", 0xE), "<h", 6)
+    run.step(60)  # it falls to the floor
+    run.expect(DROP_AXE in drop_params(a) and DROP_AXE in drop_params(b), "the axe is there in both worlds")
+    for i in range(300):
+        run.step(1, p1=("", "right"))
+        if b.read(SUBWEAPON) != 1:
+            break
+    run.expect(b.read(SUBWEAPON) == 2, "B took the axe", sub=b.read(SUBWEAPON))
+    seen = [False, False]
+    for i in range(90):
+        run.step(1)
+        seen = [s or DROP_DAGGER in drop_params(g) for s, g in zip(seen, (a, b))]
+    run.expect(seen[0], "the dagger bounces out in A's world", drops=sorted(drop_params(a)))
+    run.expect(seen[1], "and in B's", drops=sorted(drop_params(b)))
+    run.expect(a.read(SUBWEAPON) == 0, "A's sub-weapon is untouched", sub=a.read(SUBWEAPON))
+
+
 ITEM_LIFE_APPLE = 0x92
 
 

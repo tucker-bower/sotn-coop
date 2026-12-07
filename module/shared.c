@@ -160,6 +160,7 @@ static u8 s_Mirrored[STAGE_SLOTS];     // the slot holds a copy (not a local ent
 static u8 s_Local[STAGE_SLOTS];        // the slot holds scenery the guest runs itself
 static u8 s_Fresh[STAGE_SLOTS];        // copied from the snapshot this frame (Extrapolate)
 static u8 s_TakenHere[STAGE_SLOTS];    // frames to keep not copying a drop this game took
+static u16 s_TakenParams[STAGE_SLOTS]; // ...while it's still that drop (its params)
 static u8 s_HitHold[STAGE_SLOTS];      // frames a copy this game hit stays invincible, whatever arrives
 static u8 s_Cooldowns[sizeof(((Entity*)0)->unk6D)]; // a copy's per-attacker hit cooldowns, kept over a snapshot
 #define E_RED_DOOR 5 // the same entity id in every stage (src/st/*/*.h)
@@ -827,7 +828,7 @@ static void ApplySnapshot(void) {
         i = se->slot;
         present[i] = true;
         e = &g_Entities[STAGE_ENTITY_START + i];
-        if (s_TakenHere[i] && IS_DROP(se_e->entityId)) { // a drop this game just took
+        if (s_TakenHere[i] && IS_DROP(se_e->entityId) && se_e->params == s_TakenParams[i]) { // a drop this game just took
             r += sizeof(Entity) + se->nPrims * sizeof(Primitive) + se->nEnvs * sizeof(DR_ENV);
             continue;
         }
@@ -1097,14 +1098,52 @@ static void CaptureSnapshot(void) {
 // in the frame it's touched), and the authority removes the real one, rewarding nobody. Before,
 // the authority's player got the hearts, or the subweapon (D51), or an enemy's item (#156: it
 // isn't shared, so it has to reach the one who took it).
+// A sub-weapon taken turns that drop itself into the old one, bouncing out (src/st/collect_subweapon.h;
+// the same one gives a large heart): the guest's copy said so with EV_TAKEN's b (TakenLeft), and the
+// authority's real one becomes it, which reaches the guest as a drop again (report 20261206-143440:
+// both were destroyed, and the old sub-weapon was lost).
 static u8 s_Taken[16];
 static u16 s_TakenId[16];
+static u32 s_TakenLeft[16]; // what it left: params | TAKEN_LEFT_FACING | its world y << 16; 0: nothing
 static s32 s_NTaken;
+#define TAKEN_LEFT_FACING 0x100 // it bounces out to the left
+#define BOUNCE_STEP 7           // e_collect.h's step for a drop thrown out of the player's hands
+
+static u32 TakenLeft(const Entity* e, u16 took) {
+    if (!e->entityId || e->step != BOUNCE_STEP || e->params == took) {
+        return 0;
+    }
+    return (e->params & 0xFF) | (e->velocityX < 0 ? TAKEN_LEFT_FACING : 0) |
+           ((u32)(u16)(e->posY.i.hi + g_Tilemap.scrollY.i.hi) << 16);
+}
+
+// Authority: the drop becomes what the guest's left, as CollectSubweapon makes it.
+static void BounceOut(Entity* e, u32 left) {
+    u32 own = g_Status.subWeapon;
+
+    e->params = left & 0xFF;
+    e->posY.i.hi = (s16)(left >> 16) - g_Tilemap.scrollY.i.hi;
+    e->unk6D[0] = e->params == 1 ? 0x10 : 0x60;
+    e->step = BOUNCE_STEP;
+    e->step_s = 0;
+    e->pose = 0;
+    e->poseTimer = 0;
+    e->velocityY = FIX(-2.5);
+    e->velocityX = left & TAKEN_LEFT_FACING ? FIX(-2) : FIX(2);
+    e->animCurFrame = 0;
+    e->ext.equipItemDrop.sparkleTimer = 5;
+    // Its first update makes it a heart if it's this player's own sub-weapon: it's the guest's.
+    g_Status.subWeapon = SUBWPN_NONE;
+    g_CurrentEntity = e;
+    e->pfnUpdate(e);
+    g_Status.subWeapon = own;
+}
 
 
 static void CollectTouchedDrops(void) {
     s32 i;
     Entity* e;
+    u16 id, took;
 
     for (i = 0; i < STAGE_SLOTS; i++) {
         e = &g_Entities[STAGE_ENTITY_START + i];
@@ -1112,12 +1151,15 @@ static void CollectTouchedDrops(void) {
             e->step < 2 || e->step >= 5) {
             continue;
         }
-        ProgressEmit(EV_TAKEN, i | (e->entityId << 8), 0);
+        id = e->entityId;
+        took = e->params;
         FreeMirrorPrims(i); // the copy's primitives are the mirror's: free them here, once
         e->flags &= ~FLAG_HAS_PRIMS;
         s_TakenHere[i] = TAKEN_FRAMES; // the real one lasts until the authority hears
+        s_TakenParams[i] = took;
         g_CurrentEntity = e;
         e->pfnUpdate(e); // touched: collects (this game's hearts, subweapon...) and destroys the copy
+        ProgressEmit(EV_TAKEN, i | (id << 8), TakenLeft(e, took));
         if (e->entityId) {
             DestroyEntity(e);
         }
@@ -1132,7 +1174,9 @@ static void ApplyTaken(void) {
 
     for (i = 0; i < s_NTaken; i++) {
         e = &g_Entities[STAGE_ENTITY_START + s_Taken[i]];
-        if (e->entityId == s_TakenId[i]) {
+        if (e->entityId == s_TakenId[i] && s_TakenLeft[i] && e->pfnUpdate) {
+            BounceOut(e, s_TakenLeft[i]);
+        } else if (e->entityId == s_TakenId[i]) {
             DestroyEntity(e);
         }
     }
@@ -1272,6 +1316,7 @@ void SharedHit(u8 type, u16 a, u32 b) {
     if (type == EV_TAKEN) {
         if (s_NTaken < LEN(s_Taken)) {
             s_Taken[s_NTaken] = a & 0xFF;
+            s_TakenLeft[s_NTaken] = b;
             s_TakenId[s_NTaken++] = a >> 8;
         }
         return;
