@@ -174,18 +174,20 @@ static void SaturnMariaSfx(bool hers) {
     g_SfxData[0x889 - 0x600].mode = hers ? SFX_MODE_CHANNELS_22_23 : SFX_MODE_CHANNELS_12_19;
 }
 
-static void CopyOverlay(const CharBlob* b) {
-    const u8* file = (const u8*)(b + 1);
-    const FarTrailer* t = Trailer(file, b->ovlSize);
+// A player file in RAM (`size` bytes at `file`) into Richter's slot: its slot part, then its far part.
+static void CopyPlayer(const u8* file, u32 size) {
+    const FarTrailer* t = Trailer(file, size);
     const u32* src = (const u32*)file;
     u32* dst = (u32*)PLAYER_OVL_ADDR;
-    u32 n = ((t ? t->nearSize : b->ovlSize) + 3) / 4;
+    u32 n = ((t ? t->nearSize : size) + 3) / 4;
     while (n--) {
         *dst++ = *src++;
     }
-    PlaceFar(file, b->ovlSize); // flushes the cache too
+    PlaceFar(file, size); // flushes the cache too
     FlushCache();
 }
+
+static void CopyOverlay(const CharBlob* b) { CopyPlayer((const u8*)(b + 1), b->ovlSize); }
 
 // Ultimate Richter's coat (launcher/saturn_richter.py, D184): his blob is retail RIC.BIN's start with
 // the Saturn's coat sheet, ending ({magic, pointer} at the sheet's end) with a block of his
@@ -913,6 +915,12 @@ void CharacterFrame(void) {
             if (s_Loaded == CHAR_ULT_RICHTER) { // after F_GAME2, which his load always follows
                 CharacterRicCoat((const u8*)PLAYER_OVL_ADDR, 0);
             }
+        } else if (s_Loaded == CHAR_RICHTER && RicTrailer() && g_CoopLink.build == BUILD_ULTIMATE) {
+            // SOTN Ultimate's DRA points Richter's load at its own RIC.BIN as the load starts (its
+            // cd.c, for its coat), over PointRichterLoad's pointer: its Co-op Richter ran retail
+            // Richter's code, whose entity loop ran a familiar from past its table and hung (report
+            // 20261206-131301). Our Richter's slot part comes from the whole file CoopBoot read.
+            CopyPlayer((const u8*)COOPRIC_ADDR, g_CoopRicFile.size);
         } else if (s_Loaded == CHAR_RICHTER && RicTrailer()) {
             PlaceFar((const u8*)COOPRIC_ADDR, g_CoopRicFile.size);
         }
