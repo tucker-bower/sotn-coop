@@ -22,6 +22,7 @@ Release notes for the versions we've published.
 | `v1.5.5.md` | Android: savestates (moments, test castles, boss rush, bug reports) are no longer empty. |
 | `v1.5.6.md` | Richter's dive kick with Power of Wolf; Help › Relics and moves. |
 | `v1.5.7.md` | Underground Caverns: each player's own water and parallax, platforms there for both, a Stopwatch that lets go. |
+| `v1.5.8.md` | SOTN Ultimate's Co-op Richter is ours again (no freeze with a familiar card); the guest's old sub-weapon drops. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
