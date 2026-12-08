@@ -866,9 +866,10 @@ void CharacterDamageNumber(s32 hit) {
     e->ext.hpNumMove.type = 0;
 }
 
-// Co-op Maria's HUD set (0x2C0,0x100, 32x128 words), kept while a familiar's graphics load over it.
+// Co-op Maria's or Co-op Richter's HUD set (0x2C0,0x100, 32x128 words), kept while a familiar's
+// graphics load over it.
 #define MAR_HUD_SAVE 0x807D8000 // free 8MB RAM between the familiar copies (link.h)
-static void MarHud(bool keep) {
+static void HudSet(bool keep) {
     RECT r;
 
     r.x = 0x2C0;
@@ -953,18 +954,20 @@ void CharacterFrame(void) {
         (*(void (**)(void))MAR_GUARDIANS_HOOK)();
         OffhandPlaceSheet();
     }
-    // A familiar's graphics load over Co-op Maria's HUD set, turtle and cat (issue 208): hers
-    // kept as it starts, the familiar's moved to VRAM's second bank as it ends (familiar.c), and
-    // hers put back.
-    if (g_LoadFile == CdFile_ServantChr && s_PrevLoadFile != CdFile_ServantChr && CharacterLoaded() == CHAR_MARIA) {
-        MarHud(true);
+    // A familiar's graphics load over Co-op Maria's HUD set, turtle and cat (issue 208), and over
+    // Co-op Richter's HUD set (#454): theirs kept as it starts, the familiar's moved to VRAM's
+    // second bank as it ends (familiar.c), and theirs put back.
+    if (g_LoadFile == CdFile_ServantChr && s_PrevLoadFile != CdFile_ServantChr && FamiliarInBank()) {
+        HudSet(true);
     }
     if (s_PrevLoadFile == CdFile_ServantChr && g_LoadFile != CdFile_ServantChr && g_StageId != STAGE_ST0) {
         FamiliarToBank();
         if (CharacterLoaded() == CHAR_MARIA && Blob(s_Loaded) != NULL) {
-            MarHud(false);
+            HudSet(false);
             (*(void (**)(void))MAR_GUARDIANS_HOOK)();
             OffhandPlaceSheet();
+        } else if (CharacterLoaded() == CHAR_RICHTER) {
+            HudSet(false);
         }
     }
     // ...and Richter's graphics under the left hand's (issue 195)

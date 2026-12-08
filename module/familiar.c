@@ -51,9 +51,11 @@ static void Sheet(u16* dst, bool store, u32 bank) { SheetAt(dst, store, SHEET_X,
 
 // Co-op Maria keeps her HUD set (0x2C0,0x100), turtle (0x2E0,0x100) and cat (0x2C0,0x180) in the
 // familiar's texture page, and her init puts the HUD set back at every stage: her familiar came out
-// garbled, or her guardians did (issue 208). The first bank has no other free page, so in her game
-// the familiar's graphics go to page 0x100,0x100 of the second bank (nothing uses it there: the
-// partner's graphics are at 0x200 and up, its sprite slots in page 0,0x100) and are drawn from there.
+// garbled, or her guardians did (issue 208). Co-op Richter's HUD set is there too (DRA draws his HUD
+// from tpage 0x1B), and any familiar card scrambled his HUD (#454). The first bank has no other
+// free page, so in their games the familiar's graphics go to page 0x100,0x100 of the second bank
+// (nothing uses it there: the partner's graphics are at 0x200 and up, its sprite slots in page
+// 0,0x100) and are drawn from there.
 #define OWN_X 0x100
 #define FAM_PAGE 0x1B // (0x2C0, 0x100): texture page numbers, as a tpage's low 5 bits
 #define OWN_PAGE 0x14 // (0x100, 0x100)
@@ -61,8 +63,11 @@ static void Sheet(u16* dst, bool store, u32 bank) { SheetAt(dst, store, SHEET_X,
 #define IS_FAMILIAR(e) ((e)->entityId >= 0xD0 && (e)->entityId < 0xE0)
 static bool s_InBank; // this game's familiar draws from the second bank
 
+// Co-op Maria's and Co-op Richter's games: their HUD set is in the familiar's page.
+bool FamiliarInBank(void) { return CharacterLoaded() == CHAR_MARIA || CharacterLoaded() == CHAR_RICHTER; }
+
 void FamiliarToBank(void) {
-    s_InBank = CharacterLoaded() == CHAR_MARIA;
+    s_InBank = FamiliarInBank();
     if (s_InBank) {
         Sheet(Self()->sheet, true, 0);
         SheetAt(Self()->sheet, false, OWN_X, 1);
@@ -76,7 +81,7 @@ void FamiliarHideOwn(void) {
     s32 i;
 
     for (i = 0; i < STAGE_ENTITY_START; i++) {
-        s_Own[i] = s_InBank && CharacterLoaded() == CHAR_MARIA && IS_FAMILIAR(&g_Entities[i]) &&
+        s_Own[i] = s_InBank && FamiliarInBank() && IS_FAMILIAR(&g_Entities[i]) &&
                    g_Entities[i].animSet && g_Entities[i].animCurFrame;
         if (s_Own[i]) {
             s_OwnFrames[i] = g_Entities[i].animCurFrame;
@@ -139,7 +144,7 @@ void FamiliarOwnPrims(void) {
     s32 i;
 
     s_OwnPrimCount = 0;
-    if (!s_InBank || CharacterLoaded() != CHAR_MARIA) {
+    if (!s_InBank || !FamiliarInBank()) {
         return;
     }
     for (i = 0; i < STAGE_ENTITY_START; i++) {
@@ -182,7 +187,7 @@ void FamiliarUpdate(void) {
     f->servant = s_Have;
     if (s_Have) {
         __builtin_memcpy(f->ovl, (const void*)FAMILIAR_PRG, FAMILIAR_OVL_SIZE);
-        if (!s_InBank) { // in Co-op Maria's game it was taken as it loaded (FamiliarToBank)
+        if (!s_InBank) { // in Co-op Maria's and Richter's games it was taken as it loaded (FamiliarToBank)
             Sheet(f->sheet, true, 0);
         }
         __builtin_memcpy(f->clut, (u16*)g_Clut + PAL_FIRST * COLORS_PER_PAL, FAMILIAR_CLUT_SIZE);
