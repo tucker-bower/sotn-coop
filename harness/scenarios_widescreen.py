@@ -189,3 +189,35 @@ def widescreen_no_judder_by_room_edge(run):
     run.expect(min(starts) >= 0, "it never starts left of the room's edge", lowest=min(starts))
     run.expect(all(d <= 0 for d in steps), "and never steps back against the walk: no judder",
                back=[(i, d) for i, d in enumerate(steps) if d > 0][:10])
+
+
+# --- #437: the Royal Chapel's tower hung after entering from Olrox's Quarters at 16:9 ---
+STAGE_NO2, STAGE_DAI, DAI_TOWER = 0x04, 0x06, 104  # Olrox's Quarters, the Royal Chapel, its tower room
+PLAY_DEFAULT, REG_SP = 3, 29
+
+
+@scenario(start="no0", disc=COOP_DISC)
+def widescreen_stage_patched_once_loaded(run):
+    """At 16:9, into the Royal Chapel from Olrox's Quarters: the stage's windows are widened once
+    its code has loaded, and no stack adjustment is touched. The header arrives first, and patched
+    then, the scan took the bell's epilogue `addiu sp,sp,320` for a window: the stack moved 38
+    bytes each time the bell returned, and the game hung in the tower (#437)."""
+    from link.mailbox import CMD_ARRIVE
+    e = run.emu
+    mb = Mailbox(HarnessAdapter(e), symbols()["g_CoopLink"])
+    mb.set_options(1 << OPT_WIDE_SHIFT)
+    for stage, room, x, y in ((STAGE_NO2, 0, 128, 128), (STAGE_DAI, DAI_TOWER, 263, 2439)):
+        seq = mb.command(CMD_ARRIVE, stage, room, x, y)
+        for _ in range(1500):
+            run.step(1)
+            if mb.command_done() == seq and e.read("g_StageId") == stage and e.read("g_GameStep") == PLAY_DEFAULT:
+                break
+        run.expect(e.read("g_StageId") == stage, f"arrived in stage {stage:#x}", stage=e.read("g_StageId"))
+    run.step(60)
+    n, at = e.read(symbols()["g_CoopStagePatchCount"]), symbols()["g_CoopStagePatches"]
+    patches = [(e.read(at, "<I", 12 * k), e.read(at, "<I", 12 * k + 4)) for k in range(n)]
+    sp = [hex(a) for a, was in patches if (was >> 21) & 31 == REG_SP or (was >> 16) & 31 == REG_SP]
+    update = e.read(0x80180000)  # the stage's header: Update first
+    in_update = [hex(a) for a, _ in patches if update <= a < update + 600 * 4]
+    run.expect(not sp, "no stack adjustment is patched", sp=sp, count=n)
+    run.expect(len(in_update) >= 4, "the Chapel's Update has its windows widened", in_update=in_update, count=n)

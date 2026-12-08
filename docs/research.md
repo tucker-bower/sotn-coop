@@ -308,6 +308,9 @@ python-for-android compiles the app's Python with `-OO`, which removes every `as
 ## Sound on Android
 pygame on Android isn't pygame-ce. Its AudioDevice callback deadlocks, and SDL_mixer's `Channel.queue` starts the queued sound from a callback that needs Python's lock, so it starts late and the sound gaps. SDL_QueueAudio through ctypes works: `libSDL2.so` is already loaded, and `pygame.mixer` must be shut first because Android opens one device. Also, `Clock.tick(60)` there rounds to 16 ms, 62.5 fps. F9 reports' `audio` has the numbers: `path`, `underruns`, `gaps` (when, the frame gap, what was buffered), `fed_ms` against `seconds`.
 
+## A stage's header loads before its code
+A stage overlay streams in from the CD over several frames, first sector first, and the main loop runs meanwhile (`Play_WaitStagePrg`). So the `Overlay` table at 0x80180000 names the new stage's `Update` while the code there is still the last stage's. Anything that reads or patches a stage's code waits for `Play_Default`: widescreen's window patcher scanned the half-loaded Royal Chapel, widened the bell's `addiu sp,sp,320`, and the game hung in the tower (#437).
+
 ## A presence mid-load is half old, half new
 While a game loads another stage (a teleport, a door to another area), its presence already has the new stage, but still the old room, the old scene's flag and a mid-load position such as (0, 4). Nothing may act on it then: a scene pull sent the partner there, and its own room change then waited for good on a graphics load of kind 0xFFFE that `LoadPendingGfx` never clears. Presences now say so (`FLIP_LOADING`), and pulls ignore them. Found by `crawl_dai`.
 
