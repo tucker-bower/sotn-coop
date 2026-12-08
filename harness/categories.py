@@ -105,7 +105,7 @@ EVERYDAY = {
     "prologue_skipped_when_partner_in_castle", "finds_caught_up_after_older_save",
     # other characters and their gear
     "bat_carry_alucard", "boss_arena_edge_richter_and_maria", "boss_life_up_once_alucard_and_richter", "damage_rate_richter", "shared_room_elevator_richter_and_alucard", "shared_room_lift_on_lag_alucard_and_richter",
-    "familiar_faerie_life_apple_maria", "familiar_faerie_potion_richter", "familiar_graphics_maria", "hit_shows_its_number_maria",
+    "familiar_faerie_life_apple_maria", "familiar_faerie_potion_richter", "familiar_graphics_maria", "familiar_graphics_richter", "hit_shows_its_number_maria",
     "in_the_castle_maria", "in_the_castle_richter", "level_up_stats_maria", "maria_owl_with_a_weapon_in_hand",
     "maria_scene_richter_on_the_throne", "mist_step_never_stuck_maria",
     "partner_body_alucard_and_saturn_maria", "partner_graphics_stay_in_their_bank_richter_and_maria",

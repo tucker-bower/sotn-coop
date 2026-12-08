@@ -202,21 +202,18 @@ def familiar_sheet(e, x, y):
     return e.vram_rect(x, y, 0x40, 0x80) + e.vram_rect(x, y + 0x80, 0x20, 0x80)
 
 
-@scenario(start="entrance", disc=COOP_DISC)
-def familiar_graphics_maria(run):
-    """Issue 208: Maria's Bat came out garbled after changing areas: a familiar's graphics share a
-    texture page with her HUD set, turtle and cat, and her init puts the HUD set back at each stage.
-    Hers stay hers, the familiar's are in VRAM's second bank (as Alucard's game loads them), and
-    both stay so across a stage change. The Bat (the report's), the Faerie (which fills the page) and
-    the Sword (drawn with primitives)."""
+def _familiar_graphics(run, character, regions):
+    """A familiar loads over the character's own graphics in its page (regions: {name: (x, y)},
+    0x20 x 0x80 words each): theirs stay theirs, the familiar's are in VRAM's second bank (as
+    Alucard's game loads them), and both stay so across a stage change. The Bat, the Faerie (which
+    fills the page) and the Sword (drawn with primitives)."""
     from scenarios_m8 import STATUS, RELIC_ON
     from coop_env import TOOLS
     e, mb = run.emu, mailbox(run)
     start = e.save_state()
-    reload_as(run, mb, CHAR_MARIA)
+    reload_as(run, mb, character)
     run.step(120)
-    mine = {n: e.vram_rect(x, y, 0x20, 0x80) for n, (x, y) in
-            {"HUD set": MAR_HUD, "turtle": GUARDIANS["turtle"], "cat": GUARDIANS["cat"]}.items()}
+    mine = {n: e.vram_rect(x, y, 0x20, 0x80) for n, (x, y) in regions.items()}
     for card, name in ((BAT_CARD, "Bat"), (FAERIE_CARD, "Faerie"), (SWORD_CARD, "Sword")):
         e.load_state(start)
         e.write(STATUS, RELIC_ON, "<B", card)
@@ -225,25 +222,39 @@ def familiar_graphics_maria(run):
         theirs = familiar_sheet(e, *FAM_HOME)  # as Alucard's game has it
         e.load_state(start)
         e.write(STATUS, RELIC_ON, "<B", card)
-        reload_as(run, mb, CHAR_MARIA)
+        reload_as(run, mb, character)
         for where in ("after a load", "after changing areas"):
             if where != "after a load":
                 mb.command(CMD_ARRIVE, NO0, *LEFT_OF_MARIA)
                 wait(run, lambda: mb.self_presence().stage == NO0 and mb.self_presence().flags & IN_PLAY
-                     and not mb.self_presence().flags & BUSY, 1200, "she arrives in the Marble Gallery")
+                     and not mb.self_presence().flags & BUSY, 1200, "the player arrives in the Marble Gallery")
             run.step(300)
-            changed = [n for n, (x, y) in {"HUD set": MAR_HUD, "turtle": GUARDIANS["turtle"],
-                                            "cat": GUARDIANS["cat"]}.items() if e.vram_rect(x, y, 0x20, 0x80) != mine[n]]
-            run.expect(not changed, f"{name}, {where}: her HUD set, turtle and cat are hers", changed=changed)
+            changed = [n for n, (x, y) in regions.items() if e.vram_rect(x, y, 0x20, 0x80) != mine[n]]
+            run.expect(not changed, f"{name}, {where}: the character's own graphics are theirs", changed=changed)
             run.expect(familiar_sheet(e, *FAM_BANK_COPY) == theirs,
                        f"{name}, {where}: its graphics are in the second bank, as Alucard's game has them")
             fam = [s for s in range(4, 64) if 0xD0 <= e.read(e.entity(s), "<H", 0x26) < 0xE0]
             run.expect(fam, f"{name}, {where}: it's out")
+            out = TOOLS["out"] / run.name
+            e.screenshot().crop((0, 0, 128, 64)).resize((256, 128)).save(out / f"{name}_{where.split()[-1]}_hud.png")
             if fam:  # evidence: the familiar on screen, 4x
                 x, y = e.read(e.entity(fam[0]), "<h", 2), e.read(e.entity(fam[0]), "<h", 6)
-                out = TOOLS["out"] / run.name
                 e.screenshot().crop((x - 32, y - 32, x + 32, y + 32)).resize((256, 256)).save(
                     out / f"{name}_{where.split()[-1]}.png")
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def familiar_graphics_maria(run):
+    """Issue 208: Maria's Bat came out garbled after changing areas: a familiar's graphics share a
+    texture page with her HUD set, turtle and cat, and her init puts the HUD set back at each stage."""
+    _familiar_graphics(run, CHAR_MARIA, {"HUD set": MAR_HUD, "turtle": GUARDIANS["turtle"], "cat": GUARDIANS["cat"]})
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def familiar_graphics_richter(run):
+    """Report 20261207-204045 (#454): a familiar card scrambled Richter's HUD: DRA draws it from the
+    familiar's texture page (tpage 0x1B, his HUD set at 0x2C0,0x100)."""
+    _familiar_graphics(run, CHAR_RICHTER, {"HUD set": MAR_HUD})
 
 
 BO6_STAGE = 0x18  # include/game.h STAGE_BO6: the Castle Keep's Richter fight
