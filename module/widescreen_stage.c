@@ -31,29 +31,36 @@ void FlushCache(void); // main.exe
 #define OP_SLTI 0x0A
 #define OP_SLTIU 0x0B
 #define MAX_PATCHES 64
+#define RS(ins) (((ins) >> 21) & 0x1F)
+#define RT(ins) (((ins) >> 16) & 0x1F)
+#define REG_SP 29
 
 typedef struct {
     u32* at;
     u32 was, is;
 } Patch;
 
-static Patch s_Patches[MAX_PATCHES];
-static s32 s_Count;
+Patch g_CoopStagePatches[MAX_PATCHES]; // tests read them (#437)
+s32 g_CoopStagePatchCount;
 static void* s_PatchedUpdate; // which overlay's code is patched (its Update), and for what width
 static s32 s_PatchedExtra;
 s32 g_CoopStageExtra; // the px a side the stage's windows are widened by now (tests read it)
 
-static bool Imm(u32 ins) { return OP(ins) == OP_ADDIU || OP(ins) == OP_SLTI; }
+// A window's bound is never a stack adjustment: `addiu sp,sp,320` ends a function with a 320-byte
+// frame, and widening it moved the stack each time the function returned (#437).
+static bool Imm(u32 ins) {
+    return (OP(ins) == OP_ADDIU || OP(ins) == OP_SLTI) && RS(ins) != REG_SP && RT(ins) != REG_SP;
+}
 
 static void Set(u32* at, s32 value) {
-    if (s_Count >= MAX_PATCHES) {
+    if (g_CoopStagePatchCount >= MAX_PATCHES) {
         return;
     }
-    s_Patches[s_Count].at = at;
-    s_Patches[s_Count].was = *at;
+    g_CoopStagePatches[g_CoopStagePatchCount].at = at;
+    g_CoopStagePatches[g_CoopStagePatchCount].was = *at;
     *at = (*at & 0xFFFF0000) | (value & 0xFFFF);
-    s_Patches[s_Count].is = *at;
-    s_Count++;
+    g_CoopStagePatches[g_CoopStagePatchCount].is = *at;
+    g_CoopStagePatchCount++;
 }
 
 // The window's upper x bound and its lower partner: 320 (spawner) or 321 (Update's `x > 320`)
@@ -67,12 +74,12 @@ static s32 Offset(u32 ins) {
 
 // Returns how many immediates it moved.
 static s32 Widen(u32* fn, s32 extra) {
-    s32 i, j, lower, best, offset, before = s_Count;
+    s32 i, j, lower, best, offset, before = g_CoopStagePatchCount;
 
     for (i = 0; i < SCAN_MAX && fn[i] != JR_RA; i++) {
         if ((offset = Offset(fn[i]))) {
             for (j = i - 1; j >= 0 && j >= i - NEAR; j--) {
-                if (OP(fn[j]) == OP_ADDIU && IMM(fn[j]) == offset) {
+                if (Imm(fn[j]) && OP(fn[j]) == OP_ADDIU && IMM(fn[j]) == offset) {
                     Set(&fn[j], offset + extra);
                     Set(&fn[i], IMM(fn[i]) + 2 * extra);
                     break;
@@ -95,7 +102,7 @@ static s32 Widen(u32* fn, s32 extra) {
             Set(&fn[best], lower - extra);
         }
     }
-    return s_Count - before;
+    return g_CoopStagePatchCount - before;
 }
 
 // A stage whose Update is a wrapper (SOTN Ultimate's Garden: ModGdnUpdate, its Update plus the red
@@ -119,9 +126,9 @@ static void WidenUpdate(u32* fn, s32 extra) {
 }
 
 static void Restore(void) {
-    while (s_Count) {
-        s_Count--;
-        *s_Patches[s_Count].at = s_Patches[s_Count].was;
+    while (g_CoopStagePatchCount) {
+        g_CoopStagePatchCount--;
+        *g_CoopStagePatches[g_CoopStagePatchCount].at = g_CoopStagePatches[g_CoopStagePatchCount].was;
     }
     s_PatchedUpdate = NULL;
     s_PatchedExtra = 0;
@@ -131,10 +138,11 @@ static void Restore(void) {
 static void PatchWindows(s32 extra) {
     Overlay* o = STAGE_HEADER;
 
-    bool ours = s_Count && *s_Patches[0].at == s_Patches[0].is; // (a reload of the stage wipes them)
+    // (a reload of the stage wipes them)
+    bool ours = g_CoopStagePatchCount && *g_CoopStagePatches[0].at == g_CoopStagePatches[0].is;
 
     if (!ours) {
-        s_Count = 0;
+        g_CoopStagePatchCount = 0;
         s_PatchedUpdate = NULL;
         s_PatchedExtra = 0;
         if (!extra) {
@@ -147,7 +155,7 @@ static void PatchWindows(s32 extra) {
     if (ours && s_PatchedUpdate == (void*)o->Update) {
         Restore(); // the same stage at another width
     } else {
-        s_Count = 0; // a new stage's code was loaded over the old: nothing of ours is left in it
+        g_CoopStagePatchCount = 0; // a new stage's code was loaded over the old: nothing of ours is left in it
         s_PatchedUpdate = NULL;
     }
     if (extra > 0 && (u32)o->Update >= 0x80180000 && (u32)o->Update < 0x80280000) {
@@ -188,14 +196,20 @@ void WidescreenStage(s32 extra) {
     static s32 s_SeenExtra;
     Overlay* o = STAGE_HEADER;
 
+    // Only a loaded stage (#437): a stage's header arrives before its code, so while it loads, Update
+    // can point at the last stage's bytes. Patched then, the scan widened whatever the next stage had
+    // loaded so far (the Royal Chapel's EntityBell: its `addiu sp,sp,320`), and as its first patch
+    // survived the load, never looked again: the stack moved 38 bytes each time the bell returned.
+    if (g_GameStep != Play_Default) {
+        return;
+    }
     PatchWindows(extra);
     // Not a guest: its own spawner is off, and its slots hold the authority's copies.
-    if (s_Seen == (void*)o->Update && s_PatchedExtra > s_SeenExtra && g_GameStep == Play_Default &&
-        SharedRole() != ROLE_GUEST) {
+    if (s_Seen == (void*)o->Update && s_PatchedExtra > s_SeenExtra && SharedRole() != ROLE_GUEST) {
         SpawnWider(o, s_SeenExtra, s_PatchedExtra);
     }
     s_Seen = (void*)o->Update;
     s_SeenExtra = s_PatchedExtra;
 }
 
-bool WidescreenStagePatched(void) { return s_Count != 0; }
+bool WidescreenStagePatched(void) { return g_CoopStagePatchCount != 0; }
