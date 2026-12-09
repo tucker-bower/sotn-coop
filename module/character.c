@@ -38,7 +38,6 @@ extern CdFile g_LbaBinRichter; // DRA: RIC.BIN's place on the disc
 
 static u32 s_Loaded;        // CHAR_* of the player the last load brought in
 static s32 s_PrevLoadFile;  // g_LoadFile last frame
-#define MAR_GUARDIANS_HOOK 0x8013C1F4 // her MARIA_Load, which uploads the guardians' graphics (characters/maria-dx/maria.ld)
 static bool s_RihLoading;   // the disc is loading Richter's sound bank
 
 // The trailer at the end of a two-part player file (characters/richter-ps1/ric.ld).

@@ -247,3 +247,44 @@ def map_shows_the_teleport_prompt(run):
     run.step(1, ("select", ""))
     run.step(40)
     run.expect(not a.read(BOTTOM_TEXT_TIMER, "<i"), "closing the map takes it away")
+
+
+LIB, MET_LIBRARIAN, MU_SEQ_LIBRARIAN = 0x02, 0x72, 2  # the Long Library; castle flag; his SEQ's index
+LIB_BY_LIBRARIAN = 40  # the room right of his, (50,20): his door's trigger (x > 0xE0) sets his room up
+TOP, TOP_BY_REPORT = 0x0B, 72  # the Castle Keep's room (39,9), where the report's players were
+SEQ_PLAYING, XA_PLAYING = 0x80139810, 0x8013901C  # DRA: g_SeqPlayingId, g_PlayingXaBgmId (dra.map)
+
+
+def _lib_start():
+    from session_m12 import STARTS
+    return str(STARTS / "Boss - Doppleganger10.state")  # the castle open, the Library visited
+
+
+@session_scenario(starts=(_lib_start(),) * 2, characters=(2, 0))  # Maria and Alucard
+def teleport_from_librarian_maria_and_alucard(run):
+    """Report 20261208-131745 (1.5.9): A (Maria), in the Librarian's room with his shop theme (a
+    SEQ) playing, teleports from the map to B (Alucard) in another stage. The theme played on over
+    the area's music: the game stops it only when the player walks out of his room (e_shop.c,
+    PlaySfx(7)). And his room keeps g_CutsceneHasControl, which, once the load changed g_StageId,
+    read as a shared scene: the load was held for a pull until the teleport timed out."""
+    from session_m8 import as_characters
+    a, b = run.s.a, run.s.b
+    as_characters(run, 2, 0)
+    a.write("g_CastleFlags", 1, "<B", MET_LIBRARIAN)  # met him: no first-meeting scene
+    arrive(run, b, TOP, TOP_BY_REPORT, 128, 167)
+    arrive(run, a, LIB, LIB_BY_LIBRARIAN, 40, 135)
+    for _ in range(300):  # A walks in through his door
+        run.step(1, p1=("left", ""))
+        if a.read(SEQ_PLAYING, "<h") == MU_SEQ_LIBRARIAN:
+            break
+    run.step(30)
+    run.expect(a.read(SEQ_PLAYING, "<h") == MU_SEQ_LIBRARIAN, "the Librarian's theme plays in his room",
+               a=str(a.mailbox("self_presence")), seq=a.read(SEQ_PLAYING, "<h"))
+    target = b.mailbox("self_presence")
+    map_teleport(run, a)
+    frames = wait_arrived(run, a, target, 300)
+    run.expect(frames is not None, "A lands in B's room, promptly", a=str(a.mailbox("self_presence")),
+               b=str(target))
+    run.step(120)
+    run.expect(a.read(SEQ_PLAYING, "<h") == 0, "and his theme has stopped",
+               seq=a.read(SEQ_PLAYING, "<h"), xa=a.read(XA_PLAYING, "<h"))

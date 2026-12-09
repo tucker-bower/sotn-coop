@@ -92,6 +92,8 @@ Co-op on top (`COOP=1`, our patch merged): `make disk` relinks DRA, which drops 
 | Equipment | `g_Status` inventory counts | **Add-on-find events** ("+1 Alucard Sword"), not a state merge, so each player gets their own copy. |
 | Max HP/MP/Hearts upgrades | `g_Status` max fields | Events ("+5 max HP") |
 
+**Player state outside the obvious structs.** DRA's live collision sensors (`g_SensorsCeiling`, `g_SensorsFloor`, `g_SensorsWall`) are rewritten each frame from the player's form, and grow back a pixel a frame when leaving bat, mist or wolf: they're the player's, swapped with the partner's body (#415). `module/partner.c` `s_Regions` lists everything that is.
+
 ## Engine findings
 ### Engine and disc
 - **DRA has zero spare bytes.** Its code and BSS end exactly at `0x8013B6A0`, where the fixed `dra_data` block (the `ARC_F` area) starts. Hooks must retarget existing calls (D33).
@@ -115,6 +117,9 @@ Co-op on top (`COOP=1`, our patch merged): `make disk` relinks DRA, which drops 
   - In the coffin, Up heals and saves with no further input. The card save is the static state machine at `0x80103ED4` (reset `0x80103EAC`), with state 6 = saved and 7–11 = card errors.
   - The title's Load path: Start → ✕ (File select) → ✕ on the save.
   - SwanStation exposes memory card 1 as libretro save RAM (128 KB).
+- **Rooms overlap.** A tall room can hold another room's cells: the Royal Chapel's (26,10)-(29,13) holds its save room (29,13) and a loading room (29,12). An exit entity (`src/st/dai/e_tower_exit.c`) shortens the room's `g_Tilemap.width` once the player walks past its spot, so the room's edge loads the save room. A player put inside such a cell loads the tall room itself, over and over (#461): rescues never put a player in another room's cell.
+- **The Librarian's theme is a SEQ, and his room keeps `g_CutsceneHasControl` set.** The game undoes both only when you walk out of his room (`e_shop.c`, `PlaySfx(7)`). A stage change doesn't stop a SEQ, and a `PlaySfx(SET_STOP_SEQ)` queued as a load starts is lost: call `StopSeq()` (#466).
+- **The pause menu's second framebuffer** is 384x240 at 128,256 (`SetMenuDisplayBuffer`): anything kept in VRAM there is gone after the menu (#462).
 - **The stage's layout spawner** is `g_api.o.UpdateRoomPosition` (offset 8). It only creates entities in a window from 64 px left of the camera to 320 px right of the camera's left edge as the camera scrolls.
 - **Entities and primitives are camera-relative.** The engine shifts `FLAG_POS_CAMERA_LOCKED` entities (and parallax ones by `unk68`) by the scroll delta every frame.
 - **Targeting helpers** `GetSideToPlayer` and `GetDistanceToPlayerX/Y` are in all 52 stage and boss overlays (addresses in their maps). `GetPlayerCollisionWith` is platform collision, not targeting.

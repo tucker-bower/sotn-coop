@@ -35,6 +35,7 @@ extern s16 D_800AC958[];         // DRA: the x of each of F_GAME's 32 strips (sr
 // each build's own. 71830.c's two statics, D_800ACF74 and g_AlucardChairSleepTimer, are the 8
 // bytes before D_800ACF7C, in both.
 extern s32 D_800ACDF8, D_800ACE44, D_800ACF7C[], D_800B08CC[], D_8013AEBC[]; // DRA
+extern s32 g_SensorsCeiling[], g_SensorsFloor[], g_SensorsWall[]; // DRA 6BF64.c: Point16[4], [4], [14]
 
 // Everything that is "the player" (the other project's list, checked against the decomp).
 typedef struct {
@@ -70,13 +71,20 @@ static const Region s_Regions[] = {
     {(u32)D_8013AEBC, 0x10},            // D_8013AEBC[4]
     {(u32)&D_800ACDF8, 0x8},            // D_800ACDF8, D_800ACDFC
     {(u32)&D_800ACE44, 0x4},            // D_800ACE44
+    // The player's collision sensors: each frame's collision sets them from the form, and leaving
+    // bat, mist or wolf grows them back a pixel a frame. Shared, a partner still in a form kept this
+    // player turning back for good, and a partner as Alucard ended it at once, inside a mist grate
+    // (reports 20261208-191629, 20261208-191648; #415).
+    {(u32)g_SensorsCeiling, 0x10},      // g_SensorsCeiling[4]
+    {(u32)g_SensorsFloor, 0x10},        // g_SensorsFloor[4]
+    {(u32)g_SensorsWall, 0x38},         // g_SensorsWall[14]
     // SOTN Ultimate's g_GodspeedTapTimer (its dra.map): a second walk start within its 12 frames is a
     // God Speed sprint, so a partner's first step and this player's were one double tap (D243). On
     // retail it's g_DebugFreeze, which nothing sets: swapping it changes nothing.
     {0x801362AC, 0x4}, // both maps: Ultimate's g_GodspeedTapTimer, retail's g_DebugFreeze
 };
 #define BODY_SIZE (64 * 0xBC + 0x3D0 + (0x80138454 - 0x80137FB4) + 0x280 + 8 + 4 + STATUS_A_SIZE + 0x34 + 0x30 + 0x40 + 0x40 + \
-                   0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4 + 0x58 + 0x10 + 0x8 + 0x4 + 0x4)
+                   0xC + 0x8 + 0x100 + 0x4 + 0x4 + 0x4 + 0x4 + 0x58 + 0x10 + 0x8 + 0x4 + 0x10 + 0x10 + 0x38 + 0x4)
 
 // A partner who runs its own player code (Richter, Maria), or an Alucard partner in their game:
 // what DRA reads at 0x8013C000 (g_PlOvl: the update functions, then the body's sprite table, which

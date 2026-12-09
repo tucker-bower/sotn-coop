@@ -445,3 +445,70 @@ def report_f9_hitboxes_and_last_hit(run):
             hurt = hit
             break
     run.expect(hurt is not None, "the enemy put on the player is the last thing that hurt him", hit=hurt)
+
+
+def pause_menu(run, e, change=None):
+    """Opens the pause menu, makes a change while it's open (as the equip menu would: (hand, item)),
+    and closes it: its close loads a hand's new weapon (src/dra/menu.c LoadWeaponPrg)."""
+    run.step(4, "start")
+    run.step(60)
+    if change:
+        e.write(EQUIPMENT + 4 * change[0], change[1], "<I")
+    for _ in range(6):
+        run.step(2, "triangle")
+        run.step(30)
+        if e.read("g_GameEngineStep") == 1:
+            break
+    run.step(150)
+
+
+def owl_drawn(run, e):
+    """Attacks (□) and returns how many pixels her owl draws 10 frames in: the screen around it
+    against the same frames without the attack (the same enemies), or None with no owl."""
+    import struct
+    from PIL import ImageChops
+    s0 = e.save_state()
+    run.step(10)
+    calm = e.screenshot().convert("RGB")
+    e.load_state(s0)
+    run.step(2, "square")
+    run.step(8)
+    raw = e.read_bytes("g_Entities", 0xBC * 64)
+    owls = [s for s in range(1, 64) if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0]
+            and struct.unpack_from("<H", raw, s * 0xBC + 0x54)[0] == ANIMSET_WPN_OWL]
+    shot = e.screenshot().convert("RGB")
+    e.load_state(s0)
+    if not owls:
+        return None
+    o = owls[0] * 0xBC
+    x, y = struct.unpack_from("<h", raw, o + 2)[0], struct.unpack_from("<h", raw, o + 6)[0]
+    box = (x - 16, y - 16, x + 16, y + 16)
+    diff = ImageChops.difference(shot.crop(box), calm.crop(box)).convert("L")
+    return sum(1 for v in diff.getdata() if v)
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def maria_owl_after_the_pause_menu(run):
+    """Report 20261208-215014: after equipping or unequipping weapons and shields, Maria's attack
+    threw no birds (her owl). With a weapon or shield in the second hand her owl is drawn from a
+    copy at 0x1C0,0x180 (issue 203), and the pause menu's second framebuffer (384x240 at 128,256)
+    draws over it; only a weapon's load made the copy again. Her owl draws after the menu closes
+    with no change, and after the shield comes off."""
+    e, mb = run.emu, mailbox(run)
+    e.write(EQUIPMENT + 4, 0, "<I")
+    reload_as(run, mb, CHAR_MARIA)
+    run.step(60)
+    empty = owl_drawn(run, e)
+    run.expect(empty and empty > 40, "empty-handed, her attack throws an owl that draws", pixels=empty)
+    pause_menu(run, e, (1, LEATHER_SHIELD))
+    shield = owl_drawn(run, e)
+    run.expect(shield and shield > 40, "a shield put in the second hand: her owl draws", pixels=shield)
+    s0 = e.save_state()
+    results = []
+    for change, what in ((None, "the menu opened and closed, no change"), ((1, 0), "the shield taken off")):
+        e.load_state(s0)
+        pause_menu(run, e, change)
+        n = owl_drawn(run, e)
+        results.append((what, n))
+    for what, n in results:
+        run.expect(n and n > 40, f"{what}: her owl draws", pixels=n)

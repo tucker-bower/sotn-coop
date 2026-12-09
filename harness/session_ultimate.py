@@ -633,3 +633,31 @@ def sotn_ultimate_richter_familiar(run):
     run.expect(e.read("g_Timer") - timer > 250, "the game runs on", timer=(timer, e.read("g_Timer")))
     run.expect(familiar and all(int(u, 16) >> 24 == 0x80 for _, u in familiar),
                "the faerie comes out, running her own code", familiar=familiar)
+
+
+ENGINE_MENU = 2
+
+
+@scenario("entrance", disc=ULT[0])
+def sotn_ultimate_pause_in_a_scene_fight(run):
+    """Report 20261208-213150 (1.5.9): in Ultimate's fight with Saturn Maria, which keeps the game's scene
+    flag on, pausing flashed between the menu and the fight, in slow motion, until save and quit.
+    Start there was the scene-skip vote, given back every 8 frames (D243): it opened the menu and
+    closed it again, over and over. Start opens the menu, it stays open, and Start closes it."""
+    e = run.emu
+    control = symbols(ULT[0]).get("g_CutsceneHasControl", 0x8003C704)
+
+    def frames(n, pad=0):
+        seen = []
+        for i in range(n):
+            e.write(control, 1)  # the fight's scene flag, on throughout
+            run.step(1, pad if i < 2 else 0)
+            seen.append(e.read("g_GameEngineStep"))
+        return seen
+    frames(60)
+    opened = frames(240, "start")
+    run.expect(ENGINE_MENU in opened, "Start opens the menu", steps=opened[::8])
+    first = opened.index(ENGINE_MENU) if ENGINE_MENU in opened else 0
+    run.expect(all(s == ENGINE_MENU for s in opened[first + 30:]), "and it stays open", steps=opened[::8])
+    closed = frames(300, "start")
+    run.expect(closed[-200:].count(ENGINE_MENU) == 0, "Start closes it, and it stays closed", steps=closed[::8])

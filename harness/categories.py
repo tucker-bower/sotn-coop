@@ -101,6 +101,9 @@ PATHS = {
 # The PR gate (run.py with no tests named): the tests that have caught a bug alone (run.py --history),
 # and the few quick ones kept so every category has a check (2026-11-17: the suite was cut to them, D212).
 EVERYDAY = {
+    # caught bugs (2026-12-09 reports)
+    "movement_stuck_fall_chapel_save_room", "maria_owl_after_the_pause_menu", "teleport_from_librarian_maria_and_alucard",
+    "partner_leaves_form_alone_alucard_and_alucard", "sotn_ultimate_pause_in_a_scene_fight",
     # a rejoin catches up (#356)
     "prologue_skipped_when_partner_in_castle", "finds_caught_up_after_older_save",
     # other characters and their gear
