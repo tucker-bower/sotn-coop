@@ -24,6 +24,7 @@ Release notes for the versions we've published.
 | `v1.5.7.md` | Underground Caverns: each player's own water and parallax, platforms there for both, a Stopwatch that lets go. |
 | `v1.5.8.md` | SOTN Ultimate's Co-op Richter is ours again (no freeze with a familiar card); the guest's old sub-weapon drops. |
 | `v1.5.9.md` | Widescreen no longer freezes the Royal Chapel's tower; Richter's HUD stays whole with a familiar. |
+| `v1.5.10.md` | Two Alucards turn back from forms and mist through grates again; no endless reloads by the Chapel's save room; the Librarian's theme stops when you go to your partner; Maria's owl after the menu; pausing in Ultimate's Saturn Maria fight. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
