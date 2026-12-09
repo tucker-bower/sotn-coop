@@ -2,6 +2,8 @@
 #ifndef CHARACTER_H
 #define CHARACTER_H
 
+#define MAR_GUARDIANS_HOOK 0x8013C1F4 // her MARIA_Load, which uploads the guardians' graphics (characters/maria-dx/maria.ld)
+
 #include "link.h"
 
 void CharacterFrame(void);   // once per frame, before UpdateGame

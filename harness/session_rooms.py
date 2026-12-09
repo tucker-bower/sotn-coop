@@ -509,6 +509,78 @@ def partner_wolf_turns_alone_alucard_and_alucard(run):
     run.expect(turned[-1][2][1] == 1, "A's body of B faces left", body=turned[-1][2])
 
 
+UNMORPH = {5: 9, 24: 25}  # Player_MorphBat: Player_UnmorphBat; Player_MorphWolf: Player_UnmorphWolf
+SENSORS_CEILING, SENSORS_FLOOR = 0x800ACEC0, 0x800ACED0  # DRA's g_SensorsCeiling[4], g_SensorsFloor[4] (Point16)
+
+
+@session_scenario()
+def partner_leaves_form_alone_alucard_and_alucard(run):
+    """Report 20261208-191629 (1.5.9, online): "transformations do not allow you to untransform if
+    the other player is transformed too" (and issue 415). Both Alucards turn into bats; B turns back
+    while A stays a bat. B gets all the way back to Alucard (past Player_UnmorphBat), and so does
+    A's body of B; then the same as wolves."""
+    from module import symbols
+    a, b = run.s.a, run.s.b
+    body = symbols()["g_CoopSpikeBody"]
+    _forms_hall(run)
+    for button, form in (("r1", 5), ("r2", MORPH_WOLF)):
+        run.step(3, (button, button))
+        run.step(60)
+        both = (_form(a, a.addr("g_Entities"))[0], _form(b, b.addr("g_Entities"))[0], _form(a, body)[0])
+        run.expect(both == (form, form, form), f"both are in form {form}, and A's body of B", steps=both)
+        run.step(3, ("", button))
+        seen = []
+        for _ in range(120):
+            run.step(1)
+            seen.append((_form(a, a.addr("g_Entities"))[0], _form(b, b.addr("g_Entities"))[0], _form(a, body)[0]))
+        run.expect(all(s[0] == form for s in seen), f"A stays in form {form}", steps=seen[::10])
+        sensors = [b.read(at + 4 * i + 2, "<h") for at in (SENSORS_FLOOR, SENSORS_CEILING) for i in range(4)]
+        run.expect(seen[-1][1] not in (form, UNMORPH[form]), "B is Alucard again, not stuck turning back",
+                   steps=seen[::10], b_floor_and_ceiling_sensors=sensors)
+        run.expect(seen[-1][2] not in (form, UNMORPH[form]), "and A's body of B", steps=seen[::10])
+        run.step(3, (button, ""))
+        run.step(90)
+
+
+FORM_OF_MIST, POWER_OF_MIST, MORPH_MIST, UNMORPH_MIST = 7, 8, 7, 14  # relics; Player_MorphMist, Player_UnmorphMist
+LIB = 0x02
+MP = 0x80097BB0  # g_Status.mp
+MIST_TIMER = 0x80138004  # g_MistTimer (DRA bss)
+LIB_LOWER_GRATE = (0, 700, 936, 784)  # the Long Library's lower grate: mist-only tiles (0xF8) at x 768-784, y 832-896
+
+
+@session_scenario()
+def partner_mist_through_grate_alucard_and_alucard(run):
+    """Report 20261208-191648 (1.5.9, online): "mist does not let you go through unless other player
+    is transformed". B's mist drifts up and right into the Long Library's lower grate and runs out
+    inside it (as Form of Mist's does without Power of Mist); B holds right. Alone, B drifts on through
+    as it turns back, and walks off on the far side. So too with A beside B as Alucard, and as a bat."""
+    a, b = run.s.a, run.s.b
+    room, x, y, right = LIB_LOWER_GRATE
+    for g in (a, b):
+        for relic in (FORM_OF_MIST, POWER_OF_MIST, SOUL_OF_BAT):
+            g.write(RELICS_AT + relic, RELIC_ON, "<B")
+    results = {}
+    for a_as in ("away", "alucard", "bat"):
+        if a_as != "away":
+            arrive(run, a, LIB, room, x - 20, y)
+        arrive(run, b, LIB, room, x, y)
+        run.step(60)
+        run.step(3, ("r1" if a_as == "bat" else "", "l1"))
+        xs = []
+        for i in range(300):
+            b.write(MP, b.read(MP + 4, "<i"), "<i")
+            if b.mailbox("self_presence").x >= 770 and _form(b, b.addr("g_Entities"))[0] == MORPH_MIST:
+                b.write(MIST_TIMER, 1, "<i")  # the mist runs out here, in the grate
+                b.write(RELICS_AT + POWER_OF_MIST, 0, "<B")
+            run.step(1, ("", "right+up" if i < 120 else "right"))
+            xs.append((b.mailbox("self_presence").x, _form(b, b.addr("g_Entities"))[0]))
+        b.write(RELICS_AT + POWER_OF_MIST, RELIC_ON, "<B")
+        results[a_as] = xs
+    for a_as, xs in results.items():
+        run.expect(xs[-1][0] > right + 16 and xs[-1][1] not in (MORPH_MIST, UNMORPH_MIST),
+                   f"with A {a_as}, B is through the grate and Alucard again", x_and_step=xs[::20])
+
 
 NO4 = 0x09
 NO4_ICE_LAKE = 176  # NO4's room (30,37): the floating ice platforms, the lake under them, the cavern's parallax

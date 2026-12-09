@@ -684,6 +684,15 @@ void OffhandUpdate(void) {
         FixPalettes(0);
         FixPalettes(1);
     }
+    // The menu's second framebuffer (384x240 at 128,256: src/dra/42398.c SetMenuDisplayBuffer) covers
+    // her owl's copy (OWL_X, OWL_Y). A close that loads no weapon (a hand emptied, nothing changed)
+    // left her owls drawn from the menu's pixels, unseen (report 20261208-215014): her guardians'
+    // upload puts the owl back home, and PlaceSheet copies it again, as after a weapon load.
+    if (s_PrevEngine == Engine_Menu && g_GameEngineStep == Engine_Normal && s_SheetHand >= 0 &&
+        CHAR_IS_MARIA(CharacterLoaded()) && g_LoadFile == CdFile_None) {
+        (*(void (**)(void))MAR_GUARDIANS_HOOK)();
+        OffhandPlaceSheet();
+    }
     s_PrevEngine = g_GameEngineStep;
     if (!InPlay()) {
         return;

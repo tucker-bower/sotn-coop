@@ -242,6 +242,15 @@ static void PreMirror(RoomTeleport* tele) {
 static void ArriveStart(void) {
     RoomTeleport* tele = &D_800A245C[BORROWED_TELEPORT];
 
+    // Leaving the Librarian's room another way than his door (report 20261208-131745): the game
+    // undoes his room only when the player walks out of it (src/st/lib/e_shop.c: PlaySfx(7)). Stop
+    // his theme, a SEQ a stage change doesn't stop (StopSeq does nothing when none plays), and let
+    // go of his scene: once the load changed g_StageId it read as a shared scene, and the load was
+    // held for the partner until the arrival gave up, landing out of the castle.
+    if (g_StageId == STAGE_LIB || g_StageId == STAGE_RLIB) {
+        PlaySfx(SET_STOP_SEQ);
+        g_CutsceneHasControl = 0;
+    }
     s_Saved = *tele;
     tele->x = s_X;
     tele->y = s_Y;
@@ -585,6 +594,26 @@ static void StuckWalkRescue(void) {
 static bool Solid(s32 x, s32 y);
 u16 g_CoopSafeSpot[4]; // stage, room, x, y: where a stuck fall puts the player (tests read it)
 
+// A spot in a cell of another of the stage's rooms (report 20261208-210833): the Royal Chapel's
+// tall room (26,10)-(29,13) holds the save room's cell (29,13), and an exit entity shortens the
+// room so walking there loads the save room. A player put back in that cell reloaded the tall room
+// every 15 frames, for good. Never a spot to put a player back on.
+static bool InAnotherRoom(s32 x, s32 y) {
+    const RoomHeader* room;
+    const RoomHeader* here = (const RoomHeader*)((u8*)D_801375BC - 4);
+    s32 cx = g_Tilemap.left + (x >> 8), cy = g_Tilemap.top + (y >> 8);
+
+    if (!D_801375BC || !g_api.o.rooms || x < 0 || y < 0) {
+        return false;
+    }
+    for (room = g_api.o.rooms; room->left != 0x40; room++) {
+        if (room != here && cx >= room->left && cx <= room->right && cy >= room->top && cy <= room->bottom) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool OnTileFloor(void) {
     s32 k;
 
@@ -606,7 +635,7 @@ static void StuckFallRescue(void) {
     // player as on the ground too, so the presence's ground spot can be the sunk one), over a tile
     if (InNormalPlay() && g_GameEngineStep == Engine_Normal && (self->flags & PRESENCE_IN_PLAY) &&
         !(self->flags & (PRESENCE_BUSY | PRESENCE_DEAD)) && !ArriveHeld() && (g_Player.vram_flag & 1) &&
-        PLAYER.velocityY <= 0 && !still && OnTileFloor()) {
+        PLAYER.velocityY <= 0 && !still && OnTileFloor() && !InAnotherRoom(self->x, self->y)) {
         g_CoopSafeSpot[0] = self->stage;
         g_CoopSafeSpot[1] = self->roomId;
         g_CoopSafeSpot[2] = self->x;
@@ -630,19 +659,21 @@ static void StuckFallRescue(void) {
 // top edge, so it sent him back up, into (38,8) below its bottom edge, and back down, every 14
 // frames, for good. A room change after less than BOUNCE_PLAY frames in play since the last one is
 // a bounce (no one walks through doors that fast); BOUNCES of them put the player on their last
-// spot on the floor (StuckFallRescue's).
+// spot on the floor (StuckFallRescue's). A change is a room load (DRA's Engine_3), not a new left
+// and top: a room that loads itself keeps them, and did so every 15 frames (report 20261208-210833).
 #define BOUNCE_PLAY 8
 #define BOUNCES 3
 u32 g_CoopBounceRescues; // tests read it
 
 static void RoomBounceRescue(void) {
-    static s16 left = -1, top = -1;
+    static bool loading, loaded;
     static u16 played, bounces;
+    bool load = g_GameEngineStep == Engine_3 && !loading;
 
-    if (g_Tilemap.left != left || g_Tilemap.top != top) {
-        bounces = left >= 0 && played < BOUNCE_PLAY ? bounces + 1 : 0;
-        left = g_Tilemap.left;
-        top = g_Tilemap.top;
+    loading = g_GameEngineStep == Engine_3;
+    if (load) {
+        bounces = loaded && played < BOUNCE_PLAY ? bounces + 1 : 0;
+        loaded = true;
         played = 0;
         if (bounces >= BOUNCES && (g_CoopSafeSpot[2] || g_CoopSafeSpot[3])) {
             bounces = 0;
@@ -905,6 +936,14 @@ static void SkipVote(void) {
 
     if (PrologueCrawlSkip() || !ArriveSharedScene()) {
         s_SkipVote = s_SkipNoted = false;
+        s_SkipFrames = 0;
+        return;
+    }
+    // A scene that lets the player pause is a fight (Ultimate's Saturn Maria keeps the scene flag on
+    // through hers): the Start given back opened the menu and closed it again, every 8 frames, and the
+    // player's own Start couldn't close it (report 20261208-213150). In the menu, Start is the menu's.
+    if (g_GameEngineStep == Engine_Menu) {
+        s_SkipVote = false;
         s_SkipFrames = 0;
         return;
     }

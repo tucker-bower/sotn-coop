@@ -1073,6 +1073,45 @@ def movement_stuck_fall_rescued(run, ch):
                now=(p.x, p.y), ground=ground, ys=ys[::15])
 
 
+
+TOWER_EXIT, TO_SAVE = 0x16, 14  # the Royal Chapel's EntityTowerExit (src/st/dai/e_tower_exit.c), to the save room
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def movement_stuck_fall_chapel_save_room(run):
+    """Report 20261208-210833 (1.5.9): by the Royal Chapel's save room the player fell through the floor,
+    was put back in the chapel, and the room then reloaded every 15 frames, for good. The tall
+    room (26,10)-(29,13) holds the save room's cell (29,13); an exit entity there shortens the room
+    so walking right loads the save room. Without it (the report's state had none) the player walks
+    into that cell, stands, then falls into nothing: the stuck-fall rescue put them back on the
+    spot stood on in the save room's cell, where the room loads itself again and again. Now no
+    spot in another room's cell is kept, and a room loading itself over and over is a bounce."""
+    e, mb = run.emu, mailbox(run)
+    run.step(30)
+    mb.command(CMD_ARRIVE, 6, 136, 700, 903)
+    wait(run, lambda: mb.self_presence().room_id == 136 and not mb.self_presence().flags & BUSY, 900,
+         "in the chapel's tower, by the save room")
+    run.step(60)
+    gone = []
+    for k in range(64, 256):
+        a = e.entity(k)
+        if e.read(a + 0x26, "<H") == TOWER_EXIT and e.read(a + 0x30, "<H") == TO_SAVE:
+            e.write_bytes(a, bytes(0xBC))
+            gone.append(k)
+    run.expect(gone, "the exit to the save room is taken out, as in the report's state")
+    run.step(240, "right")
+    steps, xs = [], []
+    for i in range(1500):
+        run.step(1)
+        steps.append(e.read("g_GameEngineStep"))
+        xs.append(e.snapshot()["world_x"])
+    normal = len(steps) - max((i for i, s in enumerate(steps) if s != 1), default=-1) - 1
+    run.expect(normal >= 300, "back in play for good: the last 5 s without a room load", normal_frames=normal,
+               steps=steps[-60::4], xs=xs[::100])
+    spot = struct.unpack("<4H", e.read_bytes(symbols()["g_CoopSafeSpot"], 8))
+    run.expect(spot[2] < 768 or spot[1] != 136, "the spot kept isn't in the save room's cell", spot=spot)
+
+
 RELICS_AT = 0x80097964  # g_Status.relics
 
 
