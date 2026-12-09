@@ -24,6 +24,7 @@ void StoreSaveData(SaveData* save, s32 block, s32 cardIcon);
 static void UltimateSaveLayout(SaveData* save);
 void SetGameState(GameState gameState);
 void PlaySfx(s32 sfxId);
+void StopSeq(void); // DRA (src/dra/sound.c)
 void SetFadeMode(FadeModes fadeMode);
 void UpdateFade(bool skipFollowup);
 s32 func_801025F4(void); // the fade's progress: nonzero once a fade to black is complete
@@ -244,11 +245,12 @@ static void ArriveStart(void) {
 
     // Leaving the Librarian's room another way than his door (report 20261208-131745): the game
     // undoes his room only when the player walks out of it (src/st/lib/e_shop.c: PlaySfx(7)). Stop
-    // his theme, a SEQ a stage change doesn't stop (StopSeq does nothing when none plays), and let
+    // his theme now, a SEQ a stage change doesn't stop (queued, the stop was lost in the load; it
+    // does nothing when none plays), and let
     // go of his scene: once the load changed g_StageId it read as a shared scene, and the load was
     // held for the partner until the arrival gave up, landing out of the castle.
     if (g_StageId == STAGE_LIB || g_StageId == STAGE_RLIB) {
-        PlaySfx(SET_STOP_SEQ);
+        StopSeq();
         g_CutsceneHasControl = 0;
     }
     s_Saved = *tele;
