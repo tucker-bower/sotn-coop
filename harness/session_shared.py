@@ -208,3 +208,74 @@ def shared_room_far_apart_vertically_not_shared(run):
     for _ in range(60):
         run.step(1)
     run.expect(ROLE_GUEST in roles(run), "together again at the top: shared", roles=roles(run))
+
+
+
+FLAG_DEAD = 0x00010000
+KILL_LIST = 0x80097428  # g_unkGraphicsStruct.D_80097428: the room's layout entities killed
+
+
+def wait_until(run, cond, frames):
+    """Steps until cond() holds; the frames it took, or None."""
+    for i in range(frames):
+        if cond():
+            return i
+        run.step(1)
+    return None
+
+
+def layout_entities(g):
+    """{entityRoomIndex: (slot, entityId, world x)} of the live layout entities in slots 64-255."""
+    raw = g.read_bytes("g_Entities", 0xBC * 256)
+    sx = g.read("g_Tilemap", "<h", 0xA)
+    out = {}
+    for slot in range(64, 256):
+        e = raw[slot * 0xBC:(slot + 1) * 0xBC]
+        eid, ri = struct.unpack_from("<H", e, 0x26)[0], struct.unpack_from("<H", e, 0x32)[0]
+        if eid and ri and not struct.unpack_from("<I", e, 0x34)[0] & FLAG_DEAD:
+            out[ri] = (slot, eid, struct.unpack_from("<h", e, 2)[0] + sx)
+    return out
+
+
+@session_scenario()
+def shared_room_guest_kills_stay_dead_alucard_and_alucard(run):
+    """#452 (report 20261207-210013): enemies the guest killed before the room was shared came back
+    when the partner came into view. Apart, each game runs its own enemies; the one in the room
+    longer runs the shared room, and its world never had the guest's kills. A (in the hall first)
+    goes well left, B to the right; B kills the hall's layout enemy (as its hit detection does);
+    then A walks right until the room is shared, A running it. The enemy stays dead in both."""
+    a, b = run.s.a, run.s.b
+    into_hall(run)
+    p = a.mailbox("self_presence")
+    arrive(run, a, p.stage, p.room_id, 900, p.ground_y)
+    run.step(30)
+    arrive(run, b, p.stage, p.room_id, p.ground_x, p.ground_y)
+    run.step(30)
+    run.expect(roles(run) == (ROLE_NONE, ROLE_NONE), "apart: the room isn't shared", roles=roles(run))
+    mine = layout_entities(b)
+    enemy = next((ri for ri, (_, eid, x) in mine.items() if eid == 0x4A), None)
+    run.expect(enemy is not None, "B's game has the hall's enemy", layout=mine)
+    slot = mine[enemy][0]
+    flags = b.read("g_Entities", "<I", slot * 0xBC + 0x34)
+    b.write("g_Entities", flags | FLAG_DEAD, "<I", slot * 0xBC + 0x34)
+    word = KILL_LIST + (enemy - 1) // 32 * 4
+    b.write(word, b.read(word, "<I") | 1 << ((enemy - 1) & 31), "<I")
+    run.step(90)
+    run.expect(enemy not in layout_entities(b), "B killed it", layout=layout_entities(b))
+    bot = walker("right", attack_every=16)  # the hall's zombies
+    for i in range(900):
+        run.step(1, p1=(bot(a.snapshot(), i), ""))
+        if roles(run) == (ROLE_AUTHORITY, ROLE_GUEST):
+            break
+    run.expect(roles(run) == (ROLE_AUTHORITY, ROLE_GUEST), "A came into view and runs the shared room", roles=roles(run),
+               a_x=a.snapshot()["world_x"], b_x=b.snapshot()["world_x"], b_room=b.snapshot()["room"])
+    gone = wait_until(run, lambda: all(enemy not in layout_entities(g) for g in (a, b)), 30)
+    run.expect(gone is not None, "the enemy B killed is gone from both games a moment after", frames=gone,
+               a_killed=hex(a.read(word, "<I")))
+    back = []
+    for _ in range(150):
+        run.step(1)
+        for g in (a, b):
+            if enemy in layout_entities(g) and g.name not in back:
+                back.append(g.name)
+    run.expect(not back, "and stays dead", back_in=back)

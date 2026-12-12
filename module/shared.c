@@ -407,6 +407,7 @@ static bool SharerIs(s32 role) {
 }
 
 static void BecomeGuest(void);
+static void SendRoomKills(void);
 static void StopBeingGuest(void);
 
 static void DecideRole(void) {
@@ -441,6 +442,7 @@ static void DecideRole(void) {
     }
     s_Role = want;
     if (s_Role == ROLE_GUEST) {
+        SendRoomKills();
         BecomeGuest();
     } else if (s_Role == ROLE_AUTHORITY) {
         VramResendIcons();
@@ -1305,9 +1307,45 @@ static void ApplySpawns(void) {
     s_NSpawns = 0;
 }
 
+// A new guest's kills from before the room was shared (#452): its own world killed them, the
+// authority's never did, and the snapshots that now replace the guest's world brought them back.
+// Mark them killed here, as PreventEntityFromRespawning does, and destroy the live ones.
+static void MergeRoomKills(u16 a, u32 bits) {
+    s32 word = a & 7, i, idx;
+    Entity* e;
+
+    if (((a >> 3) & 0x3F) != g_Tilemap.left || ((a >> 9) & 0x3F) != g_Tilemap.top || !bits) {
+        return; // another room's
+    }
+    g_unkGraphicsStruct.D_80097428[word] |= bits;
+    for (i = 0; i < STAGE_SLOTS; i++) {
+        e = &g_Entities[STAGE_ENTITY_START + i];
+        idx = e->entityRoomIndex - 1;
+        if (e->entityId && e->entityRoomIndex && idx >> 5 == word && (bits >> (idx & 0x1F) & 1)) {
+            DestroyEntity(e);
+        }
+    }
+}
+
+static void SendRoomKills(void) {
+    s32 i;
+
+    for (i = 0; i < 8; i++) {
+        if (g_unkGraphicsStruct.D_80097428[i]) {
+            ProgressEmit(EV_ROOMKILLS, i | (g_Tilemap.left & 0x3F) << 3 | (g_Tilemap.top & 0x3F) << 9,
+                         g_unkGraphicsStruct.D_80097428[i]);
+        }
+    }
+}
+
 void SharedHit(u8 type, u16 a, u32 b) {
     PendingHit* hit;
     s32 i;
+
+    if (type == EV_ROOMKILLS) {
+        MergeRoomKills(a, b);
+        return;
+    }
 
     if (type == EV_SPAWN || type == EV_SPAWN2 || type == EV_SPAWN3) {
         SpawnEvent(type, a, b);

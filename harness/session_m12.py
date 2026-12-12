@@ -342,9 +342,11 @@ def report_state_still_loads(run):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "launcher"))
     import report
     a = run.s.a
-    folder = str(Path(COOP_DISC).resolve().parent)
     state = a.save_state()
-    run.expect(folder.encode() in state, "a savestate holds the disc's folder")
+    # the folder as the core opened it: in a worktree with a linked env, not the resolved one (#314)
+    folders = [str(Path(COOP_DISC).parent), str(Path(COOP_DISC).resolve().parent)]
+    folder = next((f for f in folders if f.encode() in state), folders[0])
+    run.expect(folder.encode() in state, "a savestate holds the disc's folder", folders=folders)
     clean = report.scrub_bytes(state, [folder, str(Path.home()), "Richter"])
     run.expect(folder.encode() not in clean and len(clean) == len(state), "the scrub takes it out, at the same size")
     a.load_state(clean)

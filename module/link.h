@@ -204,6 +204,7 @@ typedef struct {
 #define EV_EXP 13    // b: XP this game gained from a kill (one shared level, design/M11)
 #define EV_USED 14   // a: item id: used up here (M13's fairy revive: the Life Apple), gone in the shared bag too
 #define EV_KILLED 15  // a: enemy definition: this game's final boss died (Richter, Dracula: no castle flag records it), the partner's dies too; b 1 | ending << 8: and this game entered that ending
+#define EV_ROOMKILLS 16 // a: word (0-7) | roomLeft << 3 | roomTop << 9, b: its bits of the kill list (D_80097428): a new guest's kills from before the room was shared (#452)
 #define EV_SPAWN3 10 // a: slot range (0: 160-191, 1: 224-255) | velocityY >> 14 << 8, b: castleFlag
 
 typedef struct {
