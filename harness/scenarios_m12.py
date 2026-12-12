@@ -88,31 +88,30 @@ OWL_HOME, OWL_COPY = (0x240, 0x180), (0x1C0, 0x180)  # module/offhand.c
 
 
 def owl_shot(run, e):
-    """Attacks (□) and returns her owl a few frames into its flight, alone (the pixels it draws,
-    against the same frame without it), 48 px around it; or None."""
+    """Attacks (□) and returns her owl 10 frames in, alone: the pixels that differ from the same
+    frames without the attack (the same enemies), 32 px around it; or None with no owl. (Hiding the
+    owl's entity doesn't stop it drawing, #467, so the frame without it is the frame without the attack.)"""
     import struct
     from PIL import Image, ImageChops
+    s0 = e.save_state()
+    run.step(10)
+    calm = e.screenshot().convert("RGB")
+    e.load_state(s0)
     run.step(2, "square")
-    for f in range(30):
-        run.step(1)
-        raw = e.read_bytes("g_Entities", 0xBC * 64)
-        for s in range(1, 64):
-            o = s * 0xBC
-            if f < 6 or not struct.unpack_from("<H", raw, o + 0x26)[0] or \
-                    struct.unpack_from("<H", raw, o + 0x54)[0] != ANIMSET_WPN_OWL:
-                continue
-            x, y = struct.unpack_from("<h", raw, o + 2)[0], struct.unpack_from("<h", raw, o + 6)[0]
-            box = (x - 24, y - 24, x + 24, y + 24)
-            s0 = e.save_state()
-            run.step(1)
-            with_owl = e.screenshot().convert("RGB").crop(box)
-            e.load_state(s0)
-            e.write("g_Entities", 0, "<H", o + 0x54)
-            run.step(1)
-            without = e.screenshot().convert("RGB").crop(box)
-            mask = ImageChops.difference(with_owl, without).convert("L").point(lambda v: 255 if v else 0)
-            return Image.composite(with_owl, Image.new("RGB", with_owl.size), mask)
-    return None
+    run.step(8)
+    raw = e.read_bytes("g_Entities", 0xBC * 64)
+    owls = [s for s in range(1, 64) if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0]
+            and struct.unpack_from("<H", raw, s * 0xBC + 0x54)[0] == ANIMSET_WPN_OWL]
+    shot = e.screenshot().convert("RGB")
+    e.load_state(s0)
+    if not owls:
+        return None
+    o = owls[0] * 0xBC
+    x, y = struct.unpack_from("<h", raw, o + 2)[0], struct.unpack_from("<h", raw, o + 6)[0]
+    box = (x - 16, y - 16, x + 16, y + 16)
+    with_owl, without = shot.crop(box), calm.crop(box)
+    mask = ImageChops.difference(with_owl, without).convert("L").point(lambda v: 255 if v else 0)
+    return Image.composite(with_owl, Image.new("RGB", with_owl.size), mask)
 
 
 @scenario(start="entrance", disc=COOP_DISC)
@@ -134,7 +133,8 @@ def maria_owl_with_a_weapon_in_hand(run):
         else:
             run.expect(block(vram(e), *OWL_COPY) == owl, f"{what}: her owl's graphics are at their copy")
         shots[item] = owl_shot(run, e)
-        run.expect(shots[item] is not None, f"{what}: her attack throws an owl")
+        drawn = shots[item] and shots[item].convert("L").getbbox()
+        run.expect(drawn, f"{what}: her attack throws an owl that draws", box=drawn)
     for item, what in ((JEWEL_KNUCKLES, "Jewel Knuckles"), (SHORT_SWORD, "a short sword")):
         diff = ImageChops.difference(shots[0], shots[item]).getbbox()
         run.expect(diff is None, f"{what} in hand: her owl looks as it does empty-handed", diff=diff)
