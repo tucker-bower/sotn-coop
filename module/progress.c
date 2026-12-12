@@ -630,7 +630,7 @@ static void RobbedUpdate(void);
 
 static bool SharedEvent(u8 type) {
     return type == EV_HIT || type == EV_HIT2 || type == EV_SPAWN || type == EV_SPAWN2 || type == EV_SPAWN3 ||
-           type == EV_TAKEN;
+           type == EV_TAKEN || type == EV_ROOMKILLS;
 }
 
 static void Apply(const CoopEvent* ev) {
@@ -698,6 +698,7 @@ static void Apply(const CoopEvent* ev) {
     case EV_SPAWN2:
     case EV_SPAWN3:
     case EV_TAKEN:
+    case EV_ROOMKILLS:
         SharedHit(ev->type, ev->a, ev->b);
         break;
     case EV_RECORD: // the first record stands (it's when the boss was first beaten)

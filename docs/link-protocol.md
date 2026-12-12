@@ -118,6 +118,7 @@ Every datagram starts with a 12-byte header: `tag` (4 ASCII bytes), `seq` (u32, 
 | 8, 9, 10 | SPAWN ×3 | an entity the guest's hit detection made | |
 | 11 | RECORD | time attack event; 31: boss Life Max Ups taken (bits, OR). 0xFFFF: visited bits, 0xFFFE: XP (the one behind takes it), 0xFFFD: asks for a resync, 0xFFFC: the purse (for a game that asked) | the record |
 | 12 | TAKEN | slot \| entityId << 8: a drop the guest took | — |
+| 16 | ROOMKILLS | word (0–7) \| room left << 3 \| room top << 9: sent by a game as it becomes a shared room's guest, one per nonzero word | that word of its kill list: the layout entities it killed before the room was shared. The receiver, in that room, merges them and destroys its live ones (#452) |
 
 Hosts don't interpret events: they move them between rings.
 
