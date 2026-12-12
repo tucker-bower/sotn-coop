@@ -18,7 +18,8 @@ prints each test's runs and failures from .env/out/history.jsonl, which every ru
 Tests run side by side, each in its own process (-j: how many at once; default the cores less 4,
 and at most one per 2 GB of memory: 7 on a 16-core PC whose WSL has 15 GB; -j 1 runs them one after
 another in this process). The network tests and the app's UI flows run one after another. The tests that time the
-host in real time (SOLO) run after the rest, side by side with each other only. Each test's output
+host in real time (SOLO) run after the rest, side by side with each other only, and the ones
+that need most of the memory (ALONE) last, by themselves. Each test's output
 goes to .env/out/<name>/log.txt. Exit code 0 = all passed."""
 
 import json
@@ -75,6 +76,9 @@ NETWORK = {"ui_online", "ui_online_boss_rush", "ui_online_three_players"}
 # in their numbers (2026-10-31: ui_online_boss_rush's joiner stayed at the title under full load).
 SOLO = {"mixed_soak_short", "mixed_soak_10min", "mixed_soak_baseline_10min", "ui_startup", "ui_online",
         "ui_online_boss_rush", "ui_online_three_players"}
+# Tests that need most of the memory (SOTN Ultimate's builder: about 4 GB): last, with nothing
+# else running. Beside six others it ran out, and the app said so (#425).
+ALONE = {"ui_sotn_ultimate"}
 # Tests that read another's output: (first, then) run in that order, in one lane.
 CHAINS = [("mixed_soak_baseline_10min", "mixed_soak_10min")]
 TEST_TIMEOUT = 1800  # seconds: a test that hangs fails instead of holding up the run
@@ -160,10 +164,12 @@ def run_parallel(names, jobs):
     from module import maria_blob
     maria_blob()  # built once here, not by several tests at once
     solo = [n for n in names if n in SOLO]
+    alone = [n for n in names if n in ALONE]
     results, lock = {}, threading.Lock()
     t0 = time.time()
-    run_lanes(make_lanes([n for n in names if n not in SOLO]), jobs, results, lock, t0, len(names))
+    run_lanes(make_lanes([n for n in names if n not in SOLO | ALONE]), jobs, results, lock, t0, len(names))
     run_lanes(make_lanes(solo), jobs, results, lock, t0, len(names), " real time")
+    run_lanes(make_lanes(alone), 1, results, lock, t0, len(names), " alone")
     record(results)
     failed = [n for n in names if not results[n]["passed"]]
     print(f"\n{len(names) - len(failed)} of {len(names)} passed in {time.time() - t0:.0f} s ({jobs} at once)")
