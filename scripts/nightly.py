@@ -90,6 +90,21 @@ def clean_main():
     return (r.stderr.strip() or "the checkout failed") if r.returncode else None
 
 
+def save_unfinished(day):
+    """An agent that stopped early (a usage limit, a timeout) can leave changes in the worktree, and
+    clean_main then stops every later night. Commits the tracked changes to coop-nightly-unfinished-<day>
+    and pushes it. Returns the branch, or None when there was nothing to save."""
+    if not run(["git", "status", "--porcelain", "--untracked-files=no"]).stdout.strip():
+        return None
+    branch = f"coop-nightly-unfinished-{day}"
+    run(["git", "switch", "-q", "-C", branch])
+    run(["git", "add", "-u"])
+    run(["git", "commit", "-q", "-m", f"Unfinished: the nightly of {day} stopped before it was done"])
+    run(["git", "push", "-q", "-f", "-u", "origin", branch])
+    run(["git", "checkout", "-q", "--detach", "origin/main"])
+    return branch
+
+
 def fixtures_stale(rev="HEAD"):
     """Why the fixtures don't hold `rev`'s code, or None when they do."""
     built = FIXTURE_STAMP.read_text().strip() if FIXTURE_STAMP.exists() else ""
@@ -244,6 +259,10 @@ def main():
     if not summary.exists():
         PENDING.write_text("\n".join(new) + "\n")
         log(f"{len(new)} item(s) carried to the next night")
+    saved = save_unfinished(day)
+    if saved:
+        log(f"left changes saved to {saved}")
+        body += f"\n\nIts uncommitted changes were saved to the branch {saved}."
     first = next((ln.strip("# ").strip() for ln in body.splitlines() if ln.strip()), "summary")
     email(f"SOTN Co-op nightly {day}: {first[:80]}", body)
     return 0
