@@ -42,3 +42,4 @@ Bug reports (`local/reports/<name>/`: `note.txt`, logs, savestates) and Reddit r
 - **Never commit** game data, savestates, reports or anything under `local/`. Check `git status` before each commit.
 - **Your own work:** don't touch other worktrees (`sotn-coop-fix`, `sotn-coop-launcher`, `sotn-coop-critical`) or Tucker's Windows desktop. No screenshots of the desktop.
 - **Stopping:** if you're stuck or running out of time, commit and push your work to its branch, label the issue `needs-repro` or say what's left in it, and write the summary. An unfinished night is fine; a broken release isn't.
+- **Earlier unfinished nights:** a night that stopped early has its leftover changes on a `coop-nightly-unfinished-<day>` branch. Before starting on a report, check `git branch -r` for one that already began it and build on it; delete the branch once its work is merged or dropped.
