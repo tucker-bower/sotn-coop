@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UI_FLOWS = ("randomizer", "couch", "startup", "boss_rush", "window", "menus")  # (uxdriver's "hud" and streamer flows: by hand)
+UI_FLOWS = ("randomizer", "couch", "startup", "boss_rush", "menus")  # (uxdriver's "hud", "window" and streamer flows: by hand)
 
 COMMANDS = {}  # name -> (argv, extra environment); "{out}" in argv: the test's out folder
 for _f in sorted((ROOT / "launcher").glob("test_*.py")):

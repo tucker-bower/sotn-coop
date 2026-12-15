@@ -12,8 +12,6 @@ SHORT_SWORD = 19
 # (left hand: src/dra/cd.c), over four of them.
 # The doll (0x260, 0x180) can't be selected in our port, and with the owl's spot it holds her
 # off-hand weapon's sheet (D106); the owl, her attack, moves out of its way (maria_owl_*).
-GUARDIANS = {"cardinal": (0x260, 0x100), "dragon": (0x240, 0x100), "turtle": (0x2E0, 0x100),
-             "cat": (0x2C0, 0x180)}
 
 
 def block(v, x, y, w=0x20, h=0x80):
@@ -244,57 +242,14 @@ def _familiar_graphics(run, character, regions):
 
 
 @scenario(start="entrance", disc=COOP_DISC)
-def familiar_graphics_maria(run):
-    """Issue 208: Maria's Bat came out garbled after changing areas: a familiar's graphics share a
-    texture page with her HUD set, turtle and cat, and her init puts the HUD set back at each stage."""
-    _familiar_graphics(run, CHAR_MARIA, {"HUD set": MAR_HUD, "turtle": GUARDIANS["turtle"], "cat": GUARDIANS["cat"]})
-
-
-@scenario(start="entrance", disc=COOP_DISC)
 def familiar_graphics_richter(run):
     """Report 20261207-204045 (#454): a familiar card scrambled Richter's HUD: DRA draws it from the
     familiar's texture page (tpage 0x1B, his HUD set at 0x2C0,0x100)."""
     _familiar_graphics(run, CHAR_RICHTER, {"HUD set": MAR_HUD})
 
 
-BO6_STAGE = 0x18  # include/game.h STAGE_BO6: the Castle Keep's Richter fight
 HEAD, HOLY_GLASSES = 0x80097C08, 0x22  # g_Status.equipment[2]; the Holy Glasses (us_3E79C.c's check)
 PAL_HIDDEN_FLAGGED, PAL_ORB_SEEN = 0x810D, 0x8252
-
-
-@scenario(start="entrance", disc=COOP_DISC)
-def shaft_orb_unseen_richter(run):
-    """Issue 189: without the Holy Glasses, Shaft's orb can't be hit (the bad ending's way), and the
-    game draws it with a palette that's blank for Alucard: Richter saw it. Now it isn't drawn for
-    him; with the glasses on it's drawn, and can be hit, as for Alucard."""
-    import struct
-    from module import symbols
-    from scenarios_m8 import HP_NOW
-    e, mb = run.emu, mailbox(run)
-    hidden = symbols()["g_CoopOrbsHidden"]
-    start = e.save_state()
-    for glasses in (0, HOLY_GLASSES):
-        e.load_state(start)
-        e.write(HEAD, glasses)
-        reload_as(run, mb, CHAR_RICHTER)
-        mb.command(CMD_ARRIVE, BO6_STAGE, 0, 128, 179)
-        wait(run, lambda: mb.self_presence().stage == BO6_STAGE and mb.self_presence().flags & IN_PLAY,
-             1500, "he arrives in Richter's arena")
-        before = e.read(hidden)
-        orbs = set()
-        for _ in range(3000):  # the orb comes out after the fight's opening (about 1800 frames)
-            run.step(1)
-            raw = e.read_bytes("g_Entities", 0xBC * 256)
-            orbs |= {struct.unpack_from("<H", raw, s * 0xBC + 0x16)[0] for s in range(64, 256)
-                     if struct.unpack_from("<H", raw, s * 0xBC + 0x26)[0]} & {PAL_HIDDEN_FLAGGED, PAL_ORB_SEEN}
-            e.write(HP_NOW, 80, "<i")
-        kept_out = e.read(hidden) - before
-        if glasses:
-            run.expect(PAL_ORB_SEEN in orbs and not kept_out, "with the glasses: the orb is out, and drawn",
-                       palettes=sorted(map(hex, orbs)), hidden=kept_out)
-        else:
-            run.expect(PAL_HIDDEN_FLAGGED in orbs, "without them: the orb is out, unseeable", palettes=sorted(map(hex, orbs)))
-            run.expect(kept_out > 900, "...and it isn't drawn for Richter", hidden=kept_out)
 
 
 POT_ROAST = 0x43

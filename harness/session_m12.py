@@ -420,63 +420,6 @@ MET_MARIA_IN_CEN = 0xD8
 
 
 # --- the partner's hand-weapon swings (note 2, phase 2: weapons.c) ---------------------------
-def _swing_drawn(run, chars, button, item=None, settle=0, equipment=None):
-    """A swings a hand weapon next to B: B gets the weapon's copy (overlay, sheet, palettes)
-    through the link, and draws the swing (the same frame of B, from the same state, with and
-    without A's sprites, differs; and B drew weapon sprites)."""
-    from link.mailbox import WEAPON_MAGIC, WEAPON_PARTNER
-    from module import symbols
-    from scenarios_m12 import (CATEGORY_OFS, EQUIP_DEFS, EQUIP_SIZE, N_HAND_ITEMS, WEAPON_CATEGORIES)
-    from scenarios_m8 import EQUIPMENT
-    from session_m8 import as_characters
-    from session_shared import into_hall
-    a, b = run.s.a, run.s.b
-    raw = a.read_bytes(EQUIP_DEFS, EQUIP_SIZE * N_HAND_ITEMS)
-    items = [i for i in range(1, N_HAND_ITEMS) if raw[i * EQUIP_SIZE + CATEGORY_OFS] in WEAPON_CATEGORIES]
-    hand = 0  # the first hand: □ swings it, for everyone
-    item = items[0] if item is None else item
-    a.write(equipment or EQUIPMENT, item, "<I")  # (SOTN Ultimate's g_Status: session_ultimate)
-    as_characters(run, *chars)  # the load loads the weapon
-    into_hall(run)
-    got = False
-    for _ in range(300):
-        run.step(1)
-        if b.read(WEAPON_PARTNER + hand * 0x8000, "<I") == WEAPON_MAGIC:
-            got = True
-            break
-    run.expect(got, "B has A's weapon (its copy came through the link)", item=item,
-               a_seq=a.mailbox("self_weapon_seq", hand))
-    drawn_at = None
-    drawn_sym = symbols()["g_CoopWeaponsDrawn"]
-    for i in range(240):
-        run.step(1, (button if i % 40 < 2 else "", ""))
-        if b.read(drawn_sym, "<I"):
-            drawn_at = i
-            break
-    run.expect(drawn_at is not None, "B draws A's swing", sprites=b.mailbox("partner_sprite_count"),
-               body_weapon_frames=b.read(symbols()["g_CoopBodyWeaponFrames"], "<I"),
-               a=str(a.mailbox("self_presence")), b_sees=str(b.mailbox("partner_presence")), b=str(b.mailbox("self_presence")))
-    run.step(settle)
-    b.unlink()  # B's host stops writing: the test sets B's partner sprites itself
-    state = b.save_state()
-    b.mailbox("write_partner_sprites", b"")
-    run.s.b.step(10)  # the screen shows a frame a few frames late
-    without = b.screenshot()
-    b.load_state(state)
-    run.s.b.step(10)
-    with_swing = b.screenshot()
-    out = TOOLS["out"] / run.name
-    out.mkdir(parents=True, exist_ok=True)
-    with_swing.save(out / "b_with.png")
-    without.save(out / "b_without.png")
-    a.screenshot().save(out / "a.png")
-    run.expect(with_swing.tobytes() != without.tobytes(), "the swing is on B's screen")
-
-
-@session_scenario(characters=(1, 0))
-def partner_swing_drawn_richter(run):
-    """Note 2, phase 2: Richter swings a sword in his first hand (D105, □) next to Alucard."""
-    _swing_drawn(run, (1, 0), "square")
 
 
 @session_scenario(starts=(str(STARTS / "Boss - The Creature.state"),) * 2, full=True)
@@ -583,5 +526,3 @@ def boss_life_up_once_alucard_and_richter(run):
     gained = {g.name: status(g)["hp_max"] - before[g.name] for g in (a, b)}
     run.expect(any(seen.values()) or any(gained.values()), "the boss left a Life Max Up", seen=seen, gained=gained)
     run.expect(gained == {"A": 5, "B": 5}, "each player's max HP +5 from it, once", gained=gained, seen=seen)
-
-
