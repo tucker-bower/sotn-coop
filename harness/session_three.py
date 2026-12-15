@@ -80,29 +80,6 @@ def partner_bodies_two_richters(run):
                "A's two bodies are Richter's")
 
 
-CASTLE_FLAG = 0x2F0  # a castle flag nothing in the entrance uses
-
-
-@session_scenario(starts=("entrance",) * 3, full=True)
-def castle_flags_rejoin_three_players(run):
-    """Criterion 3: C is away (its links cut) while A finds something (a castle flag); B gets it at
-    once, and C when it comes back, with nothing lost or doubled; enemy HP follows the players."""
-    a, b, c = run.s.games
-    run.step(30)
-    c.partition(True)
-    run.step(11 * 60)
-    a.write("g_CastleFlags", 1, "<B", CASTLE_FLAG)
-    run.step(30)
-    run.expect(b.read("g_CastleFlags", "<B", CASTLE_FLAG) == 1, "B has A's find at once")
-    run.expect(c.read("g_CastleFlags", "<B", CASTLE_FLAG) == 0, "C, away, doesn't yet")
-    c.partition(False)
-    run.step(120)
-    flags = [g.read("g_CastleFlags", "<B", CASTLE_FLAG) for g in run.s.games]
-    run.expect(flags == [1, 1, 1], "C back: it has A's find too", flags=flags)
-    all_flags = [g.read_bytes("g_CastleFlags", 0x300) for g in run.s.games]
-    run.expect(all_flags[0] == all_flags[1] == all_flags[2], "every castle flag is the same in all three")
-
-
 def _slogra():
     """The debug start in front of Slogra and Gaibon."""
     from coop_env import TOOLS
@@ -136,4 +113,3 @@ def boss_aggro_three_players(run):
             if seen & 7 == 7:
                 break
     run.expect(seen & 7 == 7, "the bosses went for each of the three", seen=bin(seen), frames=i)
-

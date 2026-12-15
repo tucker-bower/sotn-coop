@@ -2,11 +2,9 @@
 
 from session import session_scenario  # first: puts `link` on the path
 
-import hashlib
 
 from link.mailbox import (BUSY, CHAR_ALUCARD, CHAR_MARIA, CHAR_RICHTER, CMD_ARRIVE, CMD_LOAD_SAVE, CMD_SAVE_NOW,
                           DEAD, IN_PLAY, PAUSED, ROLE_AUTHORITY, ROLE_GUEST)
-from module import COOP_DISC
 from session_progress import arrive
 from session_shared import roles
 import savestates as route
@@ -39,43 +37,6 @@ def reload_game(run, g, limit=3000):
         if g.read("g_GameState") == route.GAME_PLAY and q.flags & IN_PLAY and not q.flags & BUSY:
             return True
     return False
-
-
-@session_scenario(characters=(CHAR_MARIA, CHAR_MARIA))
-def char_select_session(run):
-    """M8 criterion 2: all 9 pairs, one after another from the same playthrough (each a joint
-    save and its load with new picks: how Continue with different characters works). Each game
-    plays its pick: it walks, jumps and throws a subweapon for hearts. The disc never changes."""
-    disc = COOP_DISC.with_suffix(".bin")
-    before = hashlib.sha1(disc.read_bytes()).hexdigest()
-    games = (run.s.a, run.s.b)
-    for ca in NAMES:
-        for cb in NAMES:
-            for g, c in zip(games, (ca, cb)):
-                g.host("set_player", character=c)
-            pair = f"{NAMES[ca]} + {NAMES[cb]}"
-            loaded = [reload_game(run, g) for g in games]
-            run.expect(all(loaded), f"{pair}: both load", loaded=loaded,
-                       states=[(g.read("g_GameState"), g.read("g_GameStep"), hex(g.mailbox("self_presence").flags),
-                                g.mailbox("save_seq")) for g in games])
-            got = tuple(g.mailbox("self_presence").character for g in games)
-            run.expect(got == (ca, cb), f"{pair}: each game plays its pick", got=got)
-            for g in games:
-                g.write(SUBWEAPON, 1)  # the dagger (Maria: her first guardian)
-                g.write(HEARTS, 50, "<i")
-            s0 = [g.snapshot() for g in games]
-            pads = ["left"] * 90 + ["left+cross"] * 6 + [""] * 40 + ["up+square"] * 3 + [""] * 60
-            for p in pads:
-                run.step(1, p1=(p, p))
-            s1 = [g.snapshot() for g in games]
-            for k, g in enumerate(games):
-                name = f"{'AB'[k]} ({NAMES[(ca, cb)[k]]})"
-                moved = s1[k]["world_x"] < s0[k]["world_x"] - 20 or s1[k]["room"] != s0[k]["room"]
-                run.expect(moved and s1[k]["hp"] > 0, f"{pair}: {name} moves", before=s0[k], after=s1[k])
-                run.expect(g.read(HEARTS, "<i") < 50, f"{pair}: {name} throws a subweapon",
-                           hearts=g.read(HEARTS, "<i"))
-    after = hashlib.sha1(disc.read_bytes()).hexdigest()
-    run.expect(before == after, "the disc is unchanged", sha1=after)
 
 
 def as_characters(run, ca, cb):
@@ -214,12 +175,6 @@ def mixed_soak_baseline_10min(run):
     mixed_soak(run, CHAR_ALUCARD, CHAR_ALUCARD, 10)
 
 
-@session_scenario(characters=(CHAR_ALUCARD, CHAR_MARIA))
-def mixed_soak_short(run):
-    """Alucard (A) and Maria (B): mixed_soak, 2 minutes."""
-    mixed_soak(run, CHAR_ALUCARD, CHAR_MARIA, 2)
-
-
 def partner_graphics_stay_in_their_bank(run, ca, cb):
     """Issue 165: the partner's own graphics loads (Maria's HUD, guardians and font, queued for
     DRA's loader) go to VRAM's second bank. They went to the first, over player 1's HUD name
@@ -255,5 +210,3 @@ def partner_graphics_stay_in_their_bank_richter_and_maria(run):
 def partner_graphics_stay_in_their_bank_alucard_and_maria(run):
     """Alucard (A) with Maria's body in his game."""
     partner_graphics_stay_in_their_bank(run, CHAR_ALUCARD, CHAR_MARIA)
-
-

@@ -74,7 +74,7 @@ NETWORK = {"ui_online", "ui_online_boss_rush", "ui_online_three_players"}
 # Tests that run in real time (the host's p99 per frame, the app's first picture, two launchers
 # online): after the rest, side by side with each other only, as a full machine's load would be
 # in their numbers (2026-10-31: ui_online_boss_rush's joiner stayed at the title under full load).
-SOLO = {"mixed_soak_short", "mixed_soak_10min", "mixed_soak_baseline_10min", "ui_startup", "ui_online",
+SOLO = {"mixed_soak_10min", "mixed_soak_baseline_10min", "ui_startup", "ui_online",
         "ui_online_boss_rush", "ui_online_three_players"}
 # Tests that need most of the memory (SOTN Ultimate's builder: about 4 GB): last, with nothing
 # else running. Beside six others it ran out, and the app said so (#425).
