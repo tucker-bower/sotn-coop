@@ -173,6 +173,47 @@ check(jointsave.save_fields(bytes(retail))[2:] == (7, 700) and jointsave.save_fi
 raised = jointsave.with_exp(bytes(ult), 1234)
 check(struct_.unpack_from("<I", raised, 0x238 + 0x288 + 0x14)[0] == 1234, "and an Ultimate save's XP is raised where it is")
 
+# --- Saturn Maria and Ultimate Richter while the Ultimate preset in use isn't made for this version
+# (an update changed its patch, or making it stopped part-way): disc() is then the plain co-op disc,
+# which has retail's Richter and no RIC2.BIN. 1.5.9-1.5.11 made them from it anyway, failing every
+# frame, and Game files › Saturn said "ready" with nothing made for Ultimate's game.
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+import types  # noqa: E402
+import app  # noqa: E402
+data = Path(os.environ["COOP_DATA"])
+for f in ("coop.cue", "saturn.cue"):
+    (data / f).write_text("")
+st = {"disc": str(data / "coop.cue"), "saturn_disc": str(data / "saturn.cue")}
+g3 = library.add(st, [library.ultimate_mod()])
+st["game_disc"] = g3["id"]
+made, said = [], []
+fake = types.SimpleNamespace(settings=st, coop_patch_crc=lambda: 1,
+                             ui=types.SimpleNamespace(message=lambda title, text: said.append(text)),
+                             ui_wait=lambda title, text, fn: fn(None),
+                             make_saturn_characters=lambda disc, coop, ultimate=None: made.append((str(coop), ultimate)))
+for name in ("disc", "ultimate_game", "game_disc_unmade", "char_patches", "char_dir", "saturn_maria_blob_path",
+             "ultimate_richter_blob_path", "saturn_maria_ready", "ultimate_richter_ready"):
+    setattr(fake, name, getattr(app.Launcher, name).__get__(fake))
+check(fake.ultimate_game() and fake.game_disc_unmade() and fake.disc() == data / "coop.cue",
+      "an Ultimate preset not made for this version: disc() is the plain co-op disc")
+if (ultimate.character_patches() / "sat-maria.json").exists():  # (a checkout without build_ultimate.py's: no patches)
+    check(not fake.saturn_maria_ready() and not made, "Saturn Maria isn't made for Ultimate's game from the plain co-op disc")
+check(not fake.ultimate_richter_ready(), "nor Ultimate Richter (it has no RIC2.BIN)")
+app.pick_file, pick = (lambda *a, **k: data / "saturn.cue"), app.pick_file
+try:
+    app.Launcher.add_saturn(fake)
+    check(made == [(str(data / "coop.cue"), False)] and "SOTN Ultimate" in said[-1],
+          f"Game files › Saturn makes co-op's, and says Ultimate's disc is made again first ({said[-1:]})")
+    built = data / "ult.cue"
+    built.write_text("")
+    g3["built"] = {"cue": str(built), "crc": 2, "patch": ultimate.patch_crc()}
+    made.clear()
+    app.Launcher.add_saturn(fake)
+    check(made == [(str(data / "coop.cue"), False), (str(built), True)],
+          f"with Ultimate's disc made, Game files › Saturn makes Ultimate's game's too, from its disc ({made})")
+finally:
+    app.pick_file = pick
+
 # --- shipped
 for script in ("scripts/build_release.sh", "android/build.sh"):
     text = (HERE.parent / script).read_text()

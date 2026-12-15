@@ -1050,6 +1050,13 @@ class Launcher:
         g = library.current(self.settings)
         return bool(g) and library.is_ultimate(g)
 
+    def game_disc_unmade(self):
+        """The game disc in use has no image for this version (an update changed its patch, or making
+        it stopped part-way): until it's made again, disc() is the plain co-op disc."""
+        import library
+        g = library.current(self.settings)
+        return bool(g) and not library.ready(g, self.coop_patch_crc())
+
     def char_patches(self, ultimate=None):
         """The characters' patches for the game in use (ultimate: for that one, whatever is in use)."""
         if self.ultimate_game() if ultimate is None else ultimate:
@@ -1322,6 +1329,8 @@ class Launcher:
     def ultimate_richter_ready(self):
         """On SOTN Ultimate's disc, its Richter is its own RIC2.BIN (the Saturn's coat on its Richter),
         taken from the made disc once."""
+        if self.game_disc_unmade():  # disc() is the plain co-op disc: no RIC2.BIN there
+            return False
         blob, disc = self.ultimate_richter_blob_path(True), self.disc()
         if blob.exists() and disc and blob.stat().st_mtime >= disc.stat().st_mtime:
             return True
@@ -1350,6 +1359,8 @@ class Launcher:
             return False
         if blob.exists() and blob.stat().st_mtime >= about.stat().st_mtime:
             return True
+        if self.ultimate_game() and self.game_disc_unmade():  # her patch is from Ultimate's Richter, not on disc() yet
+            return False
         # her patch is from the co-op disc's Richter: on SOTN Ultimate's, its own
         disc, coop = self.settings.get("saturn_disc"), str(self.disc()) if self.ultimate_game() else self.settings.get("disc")
         if disc and coop and Path(disc).exists() and Path(coop).exists():
@@ -1371,14 +1382,24 @@ class Launcher:
                          [("Saturn disc", "*.cue *.CUE *.bin *.BIN"), ("All", "*.*")], self.ui)
         if not path:
             return
+        # SOTN Ultimate's game has its own (made from its disc's Richter): made now too, if it's in use
+        ultimate = self.ultimate_game() and not self.game_disc_unmade()
+
+        def make(progress):
+            self.make_saturn_characters(path, self.settings["disc"], False)
+            if ultimate:
+                self.make_saturn_characters(path, str(self.disc()), True)
         try:
-            self.ui_wait("Adding Maria and Richter (Saturn)", f"From {path.name}\nThis takes about half a minute.",
-                             lambda progress: self.make_saturn_characters(path, self.settings["disc"], False))
+            self.ui_wait("Adding Maria and Richter (Saturn)", f"From {path.name}\nThis takes about half a minute.", make)
         except characters.DiscError as e:
             self.ui.message("That disc won't work", str(e))
             return
         self.settings["saturn_disc"] = str(path)
         save_settings(self.settings)
+        if self.ultimate_game() and not ultimate:
+            self.ui.message("Maria and Richter (Saturn) are ready", "For co-op. SOTN Ultimate's disc is made again for this "
+                            "version when you start one of its castles, and they're in its game then too.")
+            return
         self.ui.message("Maria and Richter (Saturn) are ready", "Pick them in the lobby, as either player.")
 
     def add_dxc(self):
@@ -2568,7 +2589,8 @@ class Launcher:
                                    f"{castle.name} was made on {castle.info.get('mod')}. Make that disc again in Discs & mods "
                                    "› Game discs to play it as it was. Its items and rooms won't match another. Play it anyway?",
                                    yes="Play anyway", no="Back")
-        if did != self.settings.get("game_disc") and not self.use_disc(did):
+        # its disc in use but not made for this version: made now, not played as the plain co-op disc
+        if (did != self.settings.get("game_disc") or self.game_disc_unmade()) and not self.use_disc(did):
             return False
         if "disc" not in castle.info:
             castle.info["disc"] = did
