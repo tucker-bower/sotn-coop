@@ -272,6 +272,9 @@ A game parked in the BIOS (pc 0xBFC0xxxx, sp near 0x8444, a black screen) took a
 
 **Was it in the partner's body's frame?** The body runs with its own state swapped into the game's (`partner.c` Swap): entity 0 is the body, and slots 1-63 are its entities. If entity 0's screen position matches the partner's presence rather than the player's own, the game stopped in the body's frame, and a bad entity there is the body's (reports 20261123-151252 and -222820: the body's dropped Pot Roast).
 
+## The Prologue runs retail Richter's code
+In ST0 the module loads retail RIC.BIN, not Co-op Richter (`PointRichterLoad`), and `CharacterLoaded()` says Richter there whoever the player chose. Retail's `RicUpdatePlayerEntities` indexes its own table with any entity id in slots 4-63: an id only Co-op Richter's loop knows (the hit number's 0xCF, familiars' 0xD0-0xDF, off-hand weapons' 0xE0+) jumps into garbage there. Anything that spawns such an entity skips ST0 (#475). A report parked in the BIOS with epc 0x70001 and ra in `RicUpdatePlayerEntities` is this.
+
 ## SOTN Ultimate re-points Richter's load
 Ultimate's DRA (its `src/dra/cd.c`) sets `g_LbaBinRichter` to its own RIC.BIN (or RIC2.BIN, MARIA.BIN) as each `CdFile_RichterPrg` load starts, over anything the module set before. So on its disc a load always brings Ultimate's file into Richter's slot; Co-op Richter's code is copied in from `COOPRIC_ADDR` after the load (`character.c`, #447). To tell which code is in the slot, compare RAM at 0x8013C000 with each file.
 
