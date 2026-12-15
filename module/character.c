@@ -850,6 +850,9 @@ void CharacterDamageNumber(s32 hit) {
     Entity* e;
     s32 i;
 
+    if (g_StageId == STAGE_ST0) {
+        return; // the Prologue runs retail Richter's code: its loop has no entry for the id (#475)
+    }
     g_CoopNumberEntity = g_DraEntityTbl[DRA_ENT_NUMBER];
     for (i = 0x38; i < 0x40 && g_Entities[i].entityId; i++) {
     }

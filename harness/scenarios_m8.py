@@ -185,6 +185,27 @@ def hit_shows_its_number(run, ch):
     run.expect(seen and seen[0][2] == lost, "showing the HP it took", number=seen[0][2] if seen else None, lost=lost)
 
 
+@scenario(start="prologue", disc=COOP_DISC)
+def hit_number_none_in_the_prologue(run):
+    """Reports 20261214-225706 and 20261215-000648 (1.5.10, 1.5.11): a player who chose Richter had
+    their game crash at his first hit in the Prologue. The Prologue runs retail Richter's code, whose
+    entity loop has no entry for the hit number's id (0xCF): it jumped into its table's garbage
+    (0x70001). There the hit shows no number, as retail's doesn't, and the game runs on."""
+    e = run.emu
+    e.write(0x80280020, 1, "<i")  # g_CoopCharacter (module/dra_hooks.ld) = PLAYER_RICHTER: the player chose him
+    run.step(30)
+    run.expect(e.read("g_StageId") == 0x1F, "in the Prologue", stage=e.read("g_StageId"))
+    t0 = e.read("g_Timer", "<I")
+    e.write("g_Entities", 12, "<h", 0x3E)  # PLAYER.hitPoints, as hit detection leaves them
+    e.write("g_Entities", 1, "<H", 0x44)   # PLAYER.hitParams: a plain hit
+    seen = []
+    for _ in range(60):
+        run.step(1)
+        seen += [slot for slot in range(0x38, 0x40) if e.read(e.entity(slot), "<H", 0x26) == 0xCF]
+    run.expect(not seen, "no hit number in the Prologue (retail Richter's loop can't run it)", slots=sorted(set(seen)))
+    run.expect(e.read("g_Timer", "<I") - t0 >= 50, "the game runs on", timer=(t0, e.read("g_Timer", "<I")))
+
+
 # Mist grates to step through: (where to arrive, the way in, the grate's x span). The Lesser Demon's
 # bars (mist_step), and the Long Library's lower grate from issue 211's report (room 0, y 936).
 GRATES = (((LIB, 0, 1100, 700), "left", (700, 760)), ((LIB, 0, 700, 936), "right", (762, 900)))
