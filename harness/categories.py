@@ -101,6 +101,8 @@ PATHS = {
 # The PR gate (run.py with no tests named): the tests that have caught a bug alone (run.py --history),
 # and the few quick ones kept so every category has a check (2026-11-17: the suite was cut to them, D212).
 EVERYDAY = {
+    # caught bugs (2026-12-16)
+    "shared_room_guest_water_alucard_and_richter",
     # caught bugs (2026-12-11)
     "shared_room_guest_kills_stay_dead_alucard_and_alucard",
     # caught bugs (2026-12-09 reports)
