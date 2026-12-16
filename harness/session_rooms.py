@@ -699,3 +699,30 @@ def partner_stopwatch_ends_when_partner_leaves_alucard_and_richter(run):
     run.step(600)
     run.expect(not a.read(STAGE_FROZEN, "<B"), "Alucard's stage moves again after Richter has gone",
                frozen=a.read(STAGE_FROZEN, "<B"))
+
+
+WATER_DEPTH = 0x80097448  # g_unkGraphicsStruct.D_80097448: the water's depth at the player, which its physics read
+
+
+@session_scenario(characters=(1, 0))
+def shared_room_guest_water_alucard_and_richter(run):
+    """Report 20261215-232227 (1.5.12, online, #486): "player engages with water and gains water
+    physics outside of water". The stage's water entity sets the depth (D_80097448) from the game's
+    own player, and a guest never ran it, so its depth stayed what it was. In the lake room, Richter
+    waits on the shore and Alucard, the guest, walks into the lake: his depth follows him in."""
+    a, b = run.s.a, run.s.b
+    run.step(60)
+    arrive(run, a, NO4, NO4_ICE_LAKE, 200, 100)
+    run.step(30)
+    arrive(run, b, NO4, NO4_ICE_LAKE, 240, 100)  # on the shore by Richter: a room load sets the depth to 0
+    run.step(60)
+    run.expect(b.mailbox("self_presence").role == 2, "Alucard is the guest", role=b.mailbox("self_presence").role)
+    run.expect(b.read(WATER_DEPTH, "<i") == 0, "on the shore, no depth", depth=b.read(WATER_DEPTH, "<i"))
+    trail = []
+    for t in range(240):
+        run.step(1, ("", "right"))
+        if t % 10 == 9:
+            trail.append((b.snapshot()["world_x"], b.snapshot()["world_y"], b.read(WATER_DEPTH, "<i"),
+                          b.mailbox("self_presence").role))
+    run.expect(all(r == 2 for *_, r in trail), "still the guest", trail=trail)
+    run.expect(any(d > 0 for _, _, d, _ in trail), "in the lake, Alucard's game has the water's depth", trail=trail)
