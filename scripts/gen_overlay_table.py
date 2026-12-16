@@ -42,7 +42,10 @@ HELPERS = ("GetSideToPlayer", "GetDistanceToPlayerX", "GetDistanceToPlayerY")
 # guest on a white screen when the authority warped (#290).
 # The entrance's lightning bolt too (#320): its copy drew from textures a Richter or Maria guest's
 # VRAM doesn't hold there, a pale rectangle in the sky; the flash and the cloud were already its own.
-DECOR = re.compile(r"Entity(RedDoor|SealedDoor|LockCamera|LightningThunder|Background(Bushes|Trees|PineTrees|Clouds|SkyLand|Lightning|CastleWall|Pillar|"
+# The water's depth too (EntityAlucardWaterEffect, #486): it measures the game's own player against
+# the water and sets the depth the player's physics read. A guest never ran it, so its depth stayed
+# what it was when it stopped running the room: water physics on dry land, or none in the water.
+DECOR = re.compile(r"Entity(RedDoor|AlucardWaterEffect|SealedDoor|LockCamera|LightningThunder|Background(Bushes|Trees|PineTrees|Clouds|SkyLand|Lightning|CastleWall|Pillar|"
                    r"Vortex|Bookcase|Furniture|Gears|DoorRubble|Shadow)|Clouds|LightningCloud|"
                    r"DistantBackgroundTrees|ForegroundTree|3DBackgroundHouse|HouseShader|ClockTower3D|"
                    r"StainedGlass|StainedGlassBackground|CavernBackground\w*|NightSky|BgColumnsParallax\w*|"
