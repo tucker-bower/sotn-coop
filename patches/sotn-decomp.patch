@@ -774,8 +774,8 @@ index a17c742..1cb7e86 100644
          return;
      }
 +#ifdef COOP_RIC
-+    // D122: an extra jump in the air, outside the backflip's moment (just after leaving the ground)
-+    if ((g_Player.padTapped & PAD_CROSS) && COOP_AIR_JUMP_LEFT && !g_Player.unk72 &&
++    // D122: an extra jump in the air, outside the backflip's moment and Soul of Bat's chain (#484)
++    if ((g_Player.padTapped & PAD_CROSS) && COOP_AIR_JUMP_LEFT && !g_Player.unk72 && !(PLAYER.step_s == 2 && COOP_CAN(RELIC_SOUL_OF_BAT)) &&
 +        !(PLAYER.step_s == 0 && PLAYER.pose < 2 && (g_Player.unk44 & 4) && !(g_Player.unk44 & 8))) {
 +        g_CoopAirJumps++;
 +        RicSetJump();

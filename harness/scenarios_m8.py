@@ -760,6 +760,16 @@ def richter_backflips_turn(run):
                 top = max(top, y0 - e.snapshot()["world_y"])
             got[f"{facing}/{held or '-'}"] = (e.snapshot()["world_x"] - x0, top)
             run.step(60)
+    # #484: the Gravity Boots' extra jump mustn't take the chain's press (a plain jump ended the climb)
+    e.load_state(start)
+    e.write(STATUS, RELIC_ON, "<B", GRAVITY_BOOTS)
+    run.step(12)
+    y0, trail = e.snapshot()["world_y"], []
+    for i in range(30):
+        run.step(2, "cross")
+        run.step(2)
+        trail.append(y0 - e.snapshot()["world_y"])
+    run.expect(min(trail[-8:]) > 120, "with the Gravity Boots too, the backflips keep climbing", rise=trail)
     for key, (dx, top) in got.items():
         facing, held = key.split("/")
         if held == "-":
