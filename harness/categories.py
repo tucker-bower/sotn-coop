@@ -103,6 +103,7 @@ PATHS = {
 EVERYDAY = {
     # caught bugs (2026-12-21)
     "partner_swing_palettes_richter_and_alucard",
+    "richter_air_jump_mid_whip",
     # caught bugs (2026-12-16)
     "shared_room_guest_water_alucard_and_richter",
     # caught bugs (2026-12-11)
