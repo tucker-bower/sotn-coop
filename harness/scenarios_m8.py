@@ -780,6 +780,52 @@ def richter_backflips_turn(run):
                    dx=dx, rise=top, all=got)
 
 
+WHIP_STATE = 0x80072F66  # g_Player.unk46: his whip is out (1: a lash, 2: dangled); 0 when it's done
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def richter_air_jump_mid_whip(run):
+    """#457 (reports 20261207-212831, 20261216-143659, 20261218-214206): "the whip turned red and
+    flew around him, and I can't jump or attack". The Leap Stone's extra jump (D122) was taken in
+    the middle of a lash in the air: it started a new jump with the lash's flag still up, so the
+    whip stayed out for good and he could never attack again. As in his own game, he can't jump
+    while lashing: after a lash in the air and a jump pressed during it, the whip ends and he
+    lashes again."""
+    e, mb = run.emu, mailbox(run)
+    steps = lambda: struct.unpack_from("<HH", e.read_bytes("g_Entities", 4, 0x2C))
+    reload_as(run, mb, CHAR_RICHTER)
+    mb.command(CMD_ARRIVE, NO3, HALL_ROOM, 700, 200)
+    wait(run, lambda: (lambda p: p.room_id == HALL_ROOM and p.flags & IN_PLAY and not p.flags & BUSY)(
+        mb.self_presence()), 900, "arrived in the hall")
+    run.step(90)
+    e.write(STATUS, RELIC_ON, "<B", LEAP_STONE)
+    run.step(2)
+    run.step(2, "cross")
+    run.step(6)
+    run.step(2, "square")  # a lash in the air
+    trail = []
+    for i in range(12):  # and a jump pressed in it
+        run.step(1, "cross" if i % 4 < 2 else "")
+        trail.append((e.read(WHIP_STATE, "<H"), *steps()))
+    for i in range(16):  # and another lash before he lands
+        run.step(1, "square" if i % 4 < 2 else "")
+        trail.append((e.read(WHIP_STATE, "<H"), *steps()))
+    for i in range(150):  # (no zombie may hit him: a hit ends any attack)
+        e.write(0x80072F1C, 60, "<h")  # g_Player.timers[PL_T_INVINCIBLE]
+        run.step(1)
+        trail.append((e.read(WHIP_STATE, "<H"), *steps()))
+    trail = [(i, *t) for i, t in enumerate(trail) if i == 0 or trail[i - 1] != t]  # (frame, whip, step, step_s) changes
+    run.expect(e.read(WHIP_STATE, "<H") == 0, "the whip is done once he's landed", whip=e.read(WHIP_STATE, "<H"),
+               now=steps(), trail=trail)
+    e.write(0x80072F1C, 60, "<h")
+    run.step(2, "square")
+    run.step(4)
+    lashed = e.read(WHIP_STATE, "<H")
+    run.step(90)
+    run.expect(lashed == 1 and e.read(WHIP_STATE, "<H") == 0, "and he lashes again", lashed=lashed,
+               after=e.read(WHIP_STATE, "<H"))
+
+
 SHURIKEN = 133  # a thrown weapon (OFFHAND_ITEMS)
 
 
