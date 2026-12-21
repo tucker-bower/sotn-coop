@@ -28,6 +28,7 @@ Release notes for the versions we've published.
 | `v1.5.11.md` | Enemies one player killed stay dead when the partner arrives and the room becomes shared. |
 | `v1.5.12.md` | Richter's Prologue crash at his first hit; Saturn Maria and Richter on SOTN Ultimate after an update. |
 | `v1.5.13.md` | Richter's chained backflips with the Gravity Boots; water physics in a shared room. |
+| `v1.5.14.md` | An Alucard partner's Estoc recolouring Richter and Maria; Richter's whip stuck out after an air jump. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
