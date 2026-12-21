@@ -68,7 +68,7 @@ static bool s_FromStage; // inside LoadTPage / LoadClut called by the stage
 static bool s_FromWeapon; // inside LoadTPage / LoadClut called by a hand weapon's program
 
 // #493: a partner body's own weapon (partner.c, #343) runs in player 1's weapon slots, and some
-// weapons upload their palettes themselves (the Estoc, w_040-042: g_Clut's 0x110-0x13F to rows
+// weapons upload their palettes themselves (the Estoc and the Monster Vials, w_051 and w_040-042: g_Clut's 0x110-0x13F to rows
 // 0xF1-0xF3). For the body's frame those uploads go to its bank; in this game's they overwrote
 // player 1's colours (Richter's and Maria's own, in their games).
 u32 g_CoopWeaponUploadBank; // VRAM_BANK_OF the body's bank while its weapons run, else 0

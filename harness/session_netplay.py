@@ -301,7 +301,7 @@ ESTOC = 95  # equipment.yaml: its weapon (w_051) animates a colour and uploads b
 def partner_swing_palettes_richter_and_alucard(run):
     """Reports 20261216-125737, 20261216-150631, 20261218-223803 (1.5.13): an Alucard partner's
     Estoc swing turned Maria's or Richter's own colours red and green until they attacked. The
-    Estoc's program (like w_040-042) uploads g_Clut's palettes 0x110-0x13F to VRAM rows 0xF1-0xF3
+    Estoc's program (like the Monster Vials') uploads g_Clut's palettes 0x110-0x13F to VRAM rows 0xF1-0xF3
     itself; run as the body's weapon (#343), its upload landed in this game's bank, where those rows
     are Richter's and Maria's own palettes. Now it goes to the body's bank: A's rows stay A's."""
     from session_m8 import reload_game
