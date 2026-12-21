@@ -294,6 +294,40 @@ def netplay_partner_swings_on_time_richter_and_alucard(run):
     _swings_on_time(run, a_richter=True)
 
 
+ESTOC = 95  # equipment.yaml: its weapon (w_051) animates a colour and uploads both hands' palettes
+
+
+@session_scenario(characters=(1, 0))
+def partner_swing_palettes_richter_and_alucard(run):
+    """Reports 20261216-125737, 20261216-150631, 20261218-223803 (1.5.13): an Alucard partner's
+    Estoc swing turned Maria's or Richter's own colours red and green until they attacked. The
+    Estoc's program (like the Monster Vials') uploads g_Clut's palettes 0x110-0x13F to VRAM rows 0xF1-0xF3
+    itself; run as the body's weapon (#343), its upload landed in this game's bank, where those rows
+    are Richter's and Maria's own palettes. Now it goes to the body's bank: A's rows stay A's."""
+    from session_m8 import reload_game
+    a, b = run.s.a, run.s.b
+    sym = symbols()
+    run.expect(reload_game(run, a) and a.mailbox("self_presence").character == 1, "A plays Richter")
+    b.write(0x80097C00, ESTOC)  # g_Status.equipment[0], loaded by B's reload
+    run.expect(reload_game(run, b), "B has the Estoc in his right hand")
+    into_hall(run)
+    run.step(120)
+    rows = a.vram_rect(0, 0xF1, 256, 3)
+    changed, swings = 0, 0
+    for t in range(600):
+        run.step(1, p1=("", "square" if t % 60 < 3 else ""))
+        swings += t % 60 == 0
+        if t % 5 == 4:
+            changed += a.vram_rect(0, 0xF1, 256, 3) != rows
+    run.expect(a.read(sym["g_CoopBodyWeaponFrames"]) > 0, "A's body of B runs B's own Estoc",
+               frames=a.read(sym["g_CoopBodyWeaponFrames"]))
+    run.expect(changed == 0, "A's own palettes in rows 0xF1-0xF3 stay as they were through B's swings",
+               samples_changed=changed, of=120, swings=swings)
+    (TOOLS["out"] / run.name).mkdir(parents=True, exist_ok=True)
+    a.screenshot().save(TOOLS["out"] / run.name / "a_after.png")
+    run.expect(a.snapshot()["hp"] > 0, "A plays on")
+
+
 SFX_RING, SFX_WRITE = 0x801390DC, 0x80139000  # DRA's g_SfxRingBuffer (6-byte items), its write position
 VO_DARK_META = 0x6F3 - 0x600  # SFX_VO_ALU_DARK_META, as the ring holds it (less SFX_START)
 MP_NOW, MP_TOP = 0x80097BB0, 0x80097BB4  # g_Status.mp, .mpMax

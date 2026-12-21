@@ -19,6 +19,7 @@
 #include "character.h"
 #include "familiar.h"
 #include "arrive.h"
+#include "vram.h"
 #include <sfx.h>
 
 void EntityAlucard(void);        // DRA
@@ -354,10 +355,13 @@ static void BodyWeaponsIn(void) {
         ExchangeWords(ClutOfHand(hand), BODY_WEAPON(s_K, hand) + BODY_WPN_OVL / 4, BODY_WPN_CLUT);
     }
     g_CoopBodyWeaponFrames += B->wpnRun[0] || B->wpnRun[1];
+    g_CoopWeaponUploadBank = B->wpnRun[0] || B->wpnRun[1] ? VRAM_BANK_OF(B->bank) : 0; // #493: vram.c
 }
 static void BodyWeaponsOut(void) {
     const u16* clut;
     s32 hand;
+
+    g_CoopWeaponUploadBank = 0;
 
     for (hand = 0; hand < 2; hand++) {
         if (!B->wpnRun[hand]) {

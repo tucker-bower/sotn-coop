@@ -65,6 +65,15 @@ static s32 s_Size;
 static bool s_Record;
 static bool s_Patched;
 static bool s_FromStage; // inside LoadTPage / LoadClut called by the stage
+static bool s_FromWeapon; // inside LoadTPage / LoadClut called by a hand weapon's program
+
+// #493: a partner body's own weapon (partner.c, #343) runs in player 1's weapon slots, and some
+// weapons upload their palettes themselves (the Estoc and the Monster Vials, w_051 and w_040-042: g_Clut's 0x110-0x13F to rows
+// 0xF1-0xF3). For the body's frame those uploads go to its bank; in this game's they overwrote
+// player 1's colours (Richter's and Maria's own, in their games).
+u32 g_CoopWeaponUploadBank; // VRAM_BANK_OF the body's bank while its weapons run, else 0
+#define WEAPON_CODE 0x8017A000 // both hands' weapon programs, up to the stage's
+static bool WeaponCaller(u32 caller) { return caller >= WEAPON_CODE && caller < STAGE_CODE; }
 
 static u16 s_Icons[ICON_SLOTS], s_IconPals[ICON_SLOTS]; // what each slot held
 static s32 s_Resend;
@@ -98,6 +107,13 @@ static void Record(RECT* rect, u_long* p) {
 
 // LoadImage's first instruction jumps here, so $ra is still the original caller's.
 s32 CoopLoadImage(RECT* rect, u_long* p) {
+    RECT banked;
+
+    if (g_CoopWeaponUploadBank && (s_FromWeapon || WeaponCaller((u32)__builtin_return_address(0)))) {
+        banked = *rect;
+        banked.y |= g_CoopWeaponUploadBank;
+        rect = &banked;
+    }
     if (s_Record && (s_FromStage || StageCaller((u32)__builtin_return_address(0)))) {
         Record(rect, p);
     }
@@ -114,8 +130,9 @@ u16 CoopLoadTPage(u_long* pix, s32 tp, s32 abr, s32 x, s32 y, s32 w, s32 h) {
     rect.h = h;
     rect.w = tp == 0 ? w / 4 : tp == 1 ? w / 2 : w;
     s_FromStage = StageCaller((u32)__builtin_return_address(0));
+    s_FromWeapon = WeaponCaller((u32)__builtin_return_address(0));
     CoopLoadImage(&rect, pix);
-    s_FromStage = false;
+    s_FromStage = s_FromWeapon = false;
     return GetTPage(tp, abr, x, y);
 }
 
@@ -127,8 +144,9 @@ u16 CoopLoadClut(u_long* clut, s32 x, s32 y) {
     rect.w = 0x100;
     rect.h = 1;
     s_FromStage = StageCaller((u32)__builtin_return_address(0));
+    s_FromWeapon = WeaponCaller((u32)__builtin_return_address(0));
     CoopLoadImage(&rect, clut);
-    s_FromStage = false;
+    s_FromStage = s_FromWeapon = false;
     return GetClut(x, y);
 }
 
