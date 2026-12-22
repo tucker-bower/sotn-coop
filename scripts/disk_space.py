@@ -41,8 +41,9 @@ def check(needed_gb=NEEDED_GB):
     if big:
         room = free_gb(big)
         if room < needed_gb or free < FLOOR_GB:
-            raise SystemExit(f"Only {room:.0f} GB free for big files in {big} (needs {needed_gb}), "
-                             f"{free:.0f} GB on {where()} (needs {FLOOR_GB}): stopping before a disk fills.")
+            short = [f"{at} is short: {gb:.0f} GB free, needs {need:.0f}"
+                     for at, gb, need in ((big, room, needed_gb), (where(), free, FLOOR_GB)) if gb < need]
+            raise SystemExit(f"{'; '.join(short)}. Stopping before a disk fills.")
         return room
     if free < needed_gb:
         raise SystemExit(f"Only {free:.0f} GB free on {where()} (needs {needed_gb}): stopping before the disk "
