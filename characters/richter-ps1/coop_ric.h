@@ -15,6 +15,11 @@ extern unsigned int g_CoopOptions; // included before game.h: no u32 yet
 #define OPT_NO_GEAR_EFFECTS 0x10000000 // module/link.h: the castle's gear effects off (#202)
 #define OPT_NO_DIVE_KICK 0x20 // module/link.h: the castle's RULE_NO_DIVE_KICK, Richter's dive kick off (#433)
 
+#define OPT_NO_WHIP_AIM 0x40 // module/link.h: the castle's RULE_NO_WHIP_AIM, the whip straight ahead only (#439)
+#define OPT_NO_SUBWPN_CIRCLE 0x80 // module/link.h: RULE_NO_SUBWPN_CIRCLE, sub-weapons on ↑ + □ as in his game (#37)
+#define COOP_SUBWPN_CIRCLE (!(g_CoopOptions & OPT_NO_SUBWPN_CIRCLE))
+#define COOP_THROW_BUTTON (COOP_SUBWPN_CIRCLE ? PAD_CIRCLE : PAD_SQUARE) // with ↑
+
 // A move Alucard's relic unlocks (M8b §3): the relic is found and switched on. With the castle's
 // "Relics teach Richter and Maria" off, they know every move from the start (#168, Tucker).
 #define COOP_CAN(relic) ((g_CoopOptions & OPT_NO_RELIC_MOVES) || (g_Status.relics[relic] & RELIC_FLAG_ACTIVE))
@@ -23,6 +28,9 @@ int CoopRicAttack(struct Entity* entity, int id, int attack); // coop_ric.c
 int CoopRicHeartCost(int cost); // coop_ric.c: the Heart Broach (#202)
 int CoopRicDiveKick(void); // coop_ric.c: his dive kick (#433), from RicMain
 void CoopRicDiveHitbox(struct Entity* self); // coop_ric.c: its hitbox, from func_80160D2C
+extern unsigned char g_CoopWhipAim; // coop_ric.c: the lash's direction (#439), 0 straight ahead
+int CoopRicWhipAim(int update); // ...once the chain flies out, from RicEntityWhip
+void CoopRicWhipPull(struct Entity* self, int aim); // coop_ric.c: a link's pull that way
 // The number of HP a hit took, over the player as Alucard's (#171): the module makes the entity with
 // this id, and the player's entity loop runs DRA's code for it (g_CoopNumberEntity, coop_player.ld).
 #define COOP_ENT_NUMBER 0xCF

@@ -664,7 +664,7 @@ index 4fd8301..60ba98f 100644
      if (self->hitFlags) {
          g_Player.unk44 |= 0x80;
 diff --git a/src/ric/pl_collision.c b/src/ric/pl_collision.c
-index 17a7d39..54cfc4c 100644
+index 17a7d39..71c0714 100644
 --- a/src/ric/pl_collision.c
 +++ b/src/ric/pl_collision.c
 @@ -170,14 +170,29 @@ bool RicCheckInput(s32 checks) {
@@ -676,7 +676,7 @@ index 17a7d39..54cfc4c 100644
 +    // #300: another sub-weapon mid-throw, as Alucard throws one on each tap (DRA func_8010EB5C):
 +    // once the last throw's 4 frames are past, up to the sub-weapon's chain limit
 +    if (g_Player.unk46 == 3 && checks & CHECK_ATTACK && !g_Player.timers[PL_T_10] &&
-+        (g_Player.padTapped & PAD_SQUARE) && RicDoSubweapon() == 0) {
++        (g_Player.padTapped & COOP_THROW_BUTTON) && RicDoSubweapon() == 0) {
 +        return true;
 +    }
 +#endif
@@ -697,6 +697,20 @@ index 17a7d39..54cfc4c 100644
          !(PLAYER.facingLeft == 0 &&
            g_Player.colFloor[2].effects & EFFECT_UNK_8000) &&
          !(PLAYER.facingLeft &&
+@@ -192,7 +207,12 @@ bool RicCheckInput(s32 checks) {
+         RicSetJump();
+         return true;
+     }
+-    if (checks & CHECK_ATTACK && (g_Player.padTapped & PAD_SQUARE) &&
++    if (checks & CHECK_ATTACK &&
++#ifdef COOP_RIC
++        (g_Player.padTapped & (PAD_SQUARE | COOP_THROW_BUTTON)) &&
++#else
++        (g_Player.padTapped & PAD_SQUARE) &&
++#endif
+         RicDoAttack()) {
+         return true;
+     }
 diff --git a/src/ric/pl_main.c b/src/ric/pl_main.c
 index 0094426..aca7d4a 100644
 --- a/src/ric/pl_main.c
@@ -765,8 +779,38 @@ index 0094426..aca7d4a 100644
      switch (PLAYER.step) {
      case PL_S_STAND:
          RicStepStand();
+diff --git a/src/ric/pl_setstep.c b/src/ric/pl_setstep.c
+index 73060b2..31c6959 100644
+--- a/src/ric/pl_setstep.c
++++ b/src/ric/pl_setstep.c
+@@ -251,7 +251,13 @@ bool RicDoAttack(void) {
+     s16 sfxGrunt;
+ 
+     sfxGrunt = rand() % 6;
++#ifdef COOP_RIC
++    // #37: with the castle's "sub-weapons on Up + Circle", ○ only throws and □ only whips
++    s32 circle = COOP_SUBWPN_CIRCLE && !(g_Player.padTapped & PAD_SQUARE);
++    if ((circle || !COOP_SUBWPN_CIRCLE) && RicDoSubweapon() == 0) {
++#else
+     if (RicDoSubweapon() == 0) {
++#endif
+         if (sfxGrunt == 0) {
+             g_api.PlaySfx(SFX_VO_RIC_ATTACK_A);
+         }
+@@ -263,6 +269,11 @@ bool RicDoAttack(void) {
+         }
+         return true;
+     }
++#ifdef COOP_RIC
++    if (circle) {
++        return false;
++    }
++#endif
+     if (g_Player.timers[PL_T_POISON]) {
+         poisoned = true;
+     } else {
 diff --git a/src/ric/pl_steps.c b/src/ric/pl_steps.c
-index a17c742..1cb7e86 100644
+index a17c742..be0e8a8 100644
 --- a/src/ric/pl_steps.c
 +++ b/src/ric/pl_steps.c
 @@ -181,6 +181,16 @@ void RicStepJump(void) {
@@ -863,6 +907,67 @@ index a17c742..1cb7e86 100644
              PLAYER.posY.i.hi -= 4;
              RicSetSlideKick();
              return;
+diff --git a/src/ric/pl_whip.c b/src/ric/pl_whip.c
+index 4dd629f..f4511ce 100644
+--- a/src/ric/pl_whip.c
++++ b/src/ric/pl_whip.c
+@@ -96,6 +96,11 @@ void RicEntityWhip(Entity* self) {
+             self->ext.whip.unk88 = 3;
+         }
+         self->ext.whip.unk8C = 0x600;
++#ifdef COOP_RIC
++        if (g_CoopWhipAim) {
++            self->ext.whip.unk88 = g_CoopWhipAim; // held on from an aimed lash
++        }
++#endif
+     }
+     if (self->step) {
+         diffX = self->posX.val - self->ext.whip.curX;
+@@ -137,8 +142,18 @@ void RicEntityWhip(Entity* self) {
+     }
+ 
+     self->ext.whip.unk86 = 0;
++#ifdef COOP_RIC
++    s32 aim = self->step != 1 ? CoopRicWhipAim(psp_s4 ? 0 : self->step ? 1 : 2) : 0; // #439: this lash's direction
++    if (aim) {
++        psp_s0 = aim;
++    }
++#endif
+     if (psp_s4 == 0) {
+-        if (self->step == 1) {
++        if (self->step == 1
++#ifdef COOP_RIC
++            || aim
++#endif
++        ) {
+             if (PLAYER.step == PL_S_CROUCH) {
+                 if (PLAYER.facingLeft == 0) {
+                     newX = D_80155A40[psp_s0];
+@@ -403,6 +418,11 @@ void RicEntityWhip(Entity* self) {
+             }
+             self->velocityX = self->velocityX / 2;
+             self->velocityY = self->velocityY / 2;
++#ifdef COOP_RIC
++            if (aim) {
++                CoopRicWhipPull(self, aim);
++            }
++#endif
+         }
+         break;
+     }
+@@ -498,6 +518,12 @@ void RicEntityArmBrandishWhip(Entity* entity) {
+         DestroyEntity(entity);
+         return;
+     }
++#ifdef COOP_RIC
++    if (entity->params && !CoopRicWhipAim(0)) { // an aimed lash's arm (#439), before or after it
++        entity->animSet = 0;
++        return;
++    }
++#endif
+     entity->facingLeft = PLAYER.facingLeft;
+     if (entity->step == 0) {
+         entity->flags = FLAG_UNK_20000 | FLAG_POS_PLAYER_LOCKED |
 diff --git a/tools/builds/gen.py b/tools/builds/gen.py
 index 1857c55..9661b9d 100644
 --- a/tools/builds/gen.py

@@ -104,6 +104,9 @@ EVERYDAY = {
     # caught bugs (2026-12-21)
     "partner_swing_palettes_richter_and_alucard",
     "richter_air_jump_mid_whip",
+    # the directional whip and the throw button, on by default (2026-12-22)
+    "richter_subweapon_button",
+    "richter_whip_aims",
     # caught bugs (2026-12-16)
     "shared_room_guest_water_alucard_and_richter",
     # caught bugs (2026-12-11)

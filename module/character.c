@@ -903,7 +903,9 @@ void CharacterFrame(void) {
     // for the player overlays, with the castle's rules for them
     g_CoopOptions = g_CoopLink.options | (g_CoopLink.rulesOff & RULE_OVERLAY_MASK) |
                     (RULE_OFF(RULE_NO_GEAR_EFFECTS) ? OPT_NO_GEAR_EFFECTS : 0) |
-                    (RULE_OFF(RULE_NO_DIVE_KICK) ? OPT_NO_DIVE_KICK : 0);
+                    (RULE_OFF(RULE_NO_DIVE_KICK) ? OPT_NO_DIVE_KICK : 0) |
+                    (RULE_OFF(RULE_NO_WHIP_AIM) ? OPT_NO_WHIP_AIM : 0) |
+                    (RULE_OFF(RULE_NO_SUBWPN_CIRCLE) ? OPT_NO_SUBWPN_CIRCLE : 0);
     DoorWalkGround();
     ArenaWalls();
 

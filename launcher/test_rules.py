@@ -51,6 +51,14 @@ def main():
     for t in rules.TOGGLES:
         if t[4]:
             check(rules.encode(dict(rules.clean({}), **{t[0]: False}))[0] == t[4], f"{t[0]} off sets its bit")
+    r = dict(rules.clean({}), whip_aim=False, subwpn_circle=False)
+    rules.toggle(r, "whip_aim")
+    check(r["whip_aim"] and r["subwpn_circle"], "turning the directional whip on puts sub-weapons on Up + Circle too")
+    rules.toggle(r, "subwpn_circle")
+    check(r["whip_aim"] and not r["subwpn_circle"], "...which can be turned off by itself")
+    rules.toggle(r, "whip_aim")
+    rules.toggle(r, "dive_kick")
+    check(not r["whip_aim"] and not r["subwpn_circle"], "turning the whip off, or another setting, leaves it alone")
     old = rules.clean({"growth": False})
     check(not old["growth"] and not old["alucard_stats"], "a castle from before Alucard's stats had its own rule: growth off was both")
     check(rules.clean({"growth": False, "alucard_stats": True})["alucard_stats"], "levels off, Alucard's stats on: each is its own")

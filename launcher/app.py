@@ -166,6 +166,8 @@ Force of Echo\tHoly whip, with more reach\tHoming guardians
 Gas Cloud\tHoly water crash poisons\tTurtle crash poisons
 
 With shortcuts on, L2 high-jumps and R2 blade-dashes. Richter's dive kick is a castle setting.
+So is his directional whip: hold a direction with Square (down only in a jump). Up + Circle then
+throws his sub-weapon.
 Familiar cards, gear effects, and relics that open the way (Jewel of Open, Merman Statue,
 Holy Symbol...) work for them as for Alucard."""
 
@@ -3141,7 +3143,7 @@ class Launcher:
                 _, _, _, _, low, high, each = sliders[key]
                 rules[key] = max(low, min(high, rules[key] + step * each))
             elif kind == "toggle":
-                rules[key] = not rules[key]
+                castle_rules.toggle(rules, key)
             elif kind == "button":
                 castle_rules.set_target(rules, key, castle_rules.next_target(rules, key))
             else:

@@ -52,7 +52,8 @@ Facts marked **(code)** are from the decomp (`src/ric`, `src/maria`, `src/dra`, 
 | Move | Input | Damage (code: `gen/subweapons.h`) | In vanilla |
 |---|---|---|---|
 | Whip | □ | **32**, fixed for the whole game | from start |
-| Subweapons | ↑ + □ (hearts) | dagger 20, axe 50, cross 40, holy water 5 + 8/flame, rebound stone 40, vibhuti 20, agunea 20, bible 5, stopwatch | from start |
+| Directional whip | □ + a direction (down only in the air) | The whip's | new: a castle rule (#439, D248) |
+| Subweapons | ↑ + ○ (hearts); ↑ + □ with the castle rule off (#37) | dagger 20, axe 50, cross 40, holy water 5 + 8/flame, rebound stone 40, vibhuti 20, agunea 20, bible 5, stopwatch | from start |
 | Item crash | △ (hearts, 1 crash per subweapon) | 20–80 per hit (hydro storm 80, bible 80, cross 40/60, agunea 80) | from start |
 | Flame whip | △ with no subweapon | 64 fire | from start |
 | Backflip | jump again near the top of a jump | — | from start |

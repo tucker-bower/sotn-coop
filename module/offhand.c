@@ -2,8 +2,9 @@
 // □ uses what's in the first hand and ○ what's in the second.
 //
 // Richter's whip and Maria's owl are what □ does with nothing in the first hand (or a shield), and
-// ↑+□ still throws their subweapon. In Alucard's equip menu they put any weapon, food or potion
-// in a hand (a two-handed weapon fills both: no whip then), and that hand's button uses it:
+// ↑+□ still throws their subweapon (Richter's: ↑+○, a castle rule, #37). In Alucard's
+// equip menu they put any weapon, food or potion in a hand (a two-handed weapon fills both: no
+// whip then), and that hand's button uses it:
 // - a weapon works exactly as in Alucard's hands: its own overlay's code, sprites, hitboxes and
 //   specials, timed by Alucard's own attack animation run on a virtual Alucard (see below);
 // - potions heal as Alucard's do (Potion, High potion, Elixir, Manna prism: DRA's amounts),
@@ -126,6 +127,8 @@ static bool Loaded(s32 hand) { return WeaponOvl(hand) != 0xFF && g_EquippedWeapo
 
 static bool Holds(s32 hand);
 static void HandButton(s32 hand);
+static u32 s_ThrowTaken;  // the button (□ or ○) an ↑ throw began with (#37), until let go
+static bool s_ThrowDrop;  // ...pressed during a hand's swing: dropped, as □ is
 static bool s_SquareTaken; // □ went to the first hand: kept from their own code until let go
 
 static u16* Pal(s32 pal) { return (u16*)g_Clut + pal * COLORS_PER_PAL; }
@@ -667,6 +670,8 @@ void CoopWeaponEntity(Entity* self) {
 
 // Once per frame, before UpdateGame (the pads are this frame's).
 void OffhandUpdate(void) {
+    bool circle;
+
     if (g_GameState == Game_NowLoading) {
         s_HaveOwn = false;
     }
@@ -714,7 +719,31 @@ void OffhandUpdate(void) {
     if (!s_SquareTaken && s_Swinging && s_Shield != 0 && (g_pads[0].pressed & PAD_SQUARE) && Holds(0)) {
         s_SquareTaken = true; // a press during the swing: dropped, as Alucard's is, not their own attack
     }
-    if (!s_SquareTaken && (g_pads[0].tapped & PAD_SQUARE) && !(g_pads[0].pressed & PAD_UP) && Holds(0)) {
+    circle = CharacterLoaded() == CHAR_RICHTER && !RULE_OFF(RULE_NO_SUBWPN_CIRCLE);
+    // Richter's sub-weapons on ↑+○ (#37, a castle rule): his code throws. ↑+□ does too while the
+    // first hand holds something □ uses, not the whip, so his code gets it as ○.
+    if (s_ThrowTaken && !(g_pads[0].pressed & s_ThrowTaken)) {
+        s_ThrowTaken = 0;
+    }
+    if (circle && g_Status.subWeapon && (g_pads[0].pressed & PAD_UP) && !s_SquareTaken) {
+        if ((g_pads[0].tapped & PAD_SQUARE) && Holds(0)) {
+            s_ThrowTaken = PAD_SQUARE;
+            s_ThrowDrop = false;
+        } else if (g_pads[0].tapped & PAD_CIRCLE) {
+            s_ThrowTaken = PAD_CIRCLE;
+            s_ThrowDrop = s_Swinging;
+        }
+    }
+    if (s_ThrowTaken == PAD_SQUARE) {
+        g_pads[0].pressed = (g_pads[0].pressed & ~PAD_SQUARE) | PAD_CIRCLE;
+        g_pads[0].tapped &= ~PAD_SQUARE;
+        g_CoopLink.selfPad = (g_CoopLink.selfPad & ~PAD_SQUARE) | PAD_CIRCLE;
+    } else if (s_ThrowTaken && s_ThrowDrop) {
+        g_pads[0].pressed &= ~PAD_CIRCLE;
+        g_CoopLink.selfPad &= ~PAD_CIRCLE;
+    }
+    if (!s_SquareTaken && (g_pads[0].tapped & PAD_SQUARE) &&
+        (circle || !(g_pads[0].pressed & PAD_UP)) && Holds(0)) {
         s_SquareTaken = true;
         HandButton(0);
     }
@@ -723,7 +752,7 @@ void OffhandUpdate(void) {
         g_pads[0].tapped &= ~PAD_SQUARE;
         g_CoopLink.selfPad &= ~PAD_SQUARE;
     }
-    if (g_pads[0].tapped & PAD_CIRCLE) {
+    if ((g_pads[0].tapped & PAD_CIRCLE) && !s_ThrowTaken) {
         HandButton(1);
     }
 }

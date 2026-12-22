@@ -212,3 +212,84 @@ void CoopRicDiveHitbox(Entity* self) {
     self->hitEffect = 1;
     self->attack = g_api.func_800FD664(CoopRicAttack(self, SUBWPN_SLIDE_KICK, DIVE_ATTACK));
 }
+
+// His directional whip (#439): □ with a direction held lashes that way, unless the castle's rule turns
+// it off. It's his own lash with its last two poses (the chain flying out, then out) turned: the hand,
+// arm and body are those of his held whip, whose sprites already point 8 ways, and the chain is pulled
+// as hard, so its reach, timing, links' hitboxes and damage are the forward lash's.
+// - The direction is the last one pressed up to AIM_LOCK (8 frames in); letting go keeps it, so a
+//   quick tap aims too. Forward, or none, is his own lash untouched.
+// - Down and its diagonals only in the air: on the ground ↓ + □ is the crouching lash.
+// - Back turns him, as ever, in the lash's first 3 poses. After that it's no direction.
+#define AIM_DIRS (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT)
+#define AIM_LOCK 4  // PLAYER.pose: folded in front of him, the direction set and the arm on its way
+#define AIM_POSE 5  // flying out
+#define AIM_DIAG(v) ((v) * 181 / 256)
+#define WHIP_AIM_ON (!(g_CoopOptions & OPT_NO_WHIP_AIM))
+// The directions as RicEntityWhip numbers them (D_80155B2C_*): 0 is none
+enum { AIM_NONE, AIM_UP, AIM_RIGHT, AIM_LEFT, AIM_DOWN, AIM_UP_RIGHT, AIM_UP_LEFT, AIM_DOWN_RIGHT, AIM_DOWN_LEFT };
+static s32 s_AimPad;  // the direction buttons this lash took
+static s32 s_AimHeld; // those down last frame
+u8 g_CoopWhipAim;     // set at AIM_LOCK
+static u8 s_AimSet;
+
+static bool InAir(void) { return PLAYER.step == PL_S_JUMP || PLAYER.step == PL_S_FALL; }
+
+static s32 AimFromPad(s32 pad) {
+    s32 forward = PLAYER.facingLeft ? PAD_LEFT : PAD_RIGHT;
+
+    if (!InAir()) {
+        pad &= ~PAD_DOWN;
+    }
+    if (pad & PAD_UP) {
+        return !(pad & forward) ? AIM_UP : PLAYER.facingLeft ? AIM_UP_LEFT : AIM_UP_RIGHT;
+    }
+    if (pad & PAD_DOWN) {
+        return !(pad & forward) ? AIM_DOWN : PLAYER.facingLeft ? AIM_DOWN_LEFT : AIM_DOWN_RIGHT;
+    }
+    return AIM_NONE;
+}
+
+// The direction of the lash he's in, from AIM_POSE on (0: straight ahead, or not yet). The whip's
+// first link calls it with update set (2 on its first frame) while he lashes: it reads the buttons,
+// then makes the arm, and shows the body that goes with it (UpdateAnim sets the lash's own each frame).
+int CoopRicWhipAim(int update) {
+    s32 pad = g_Player.padPressed & AIM_DIRS;
+
+    if (update) {
+        if (PLAYER.pose < AIM_LOCK) {
+            if (update == 2 || (pad & ~s_AimHeld)) {
+                s_AimPad = pad;
+            }
+            s_AimSet = g_CoopWhipAim = 0;
+        } else if (!s_AimSet) {
+            s_AimSet = 1;
+            g_CoopWhipAim = WHIP_AIM_ON ? AimFromPad(s_AimPad) : AIM_NONE;
+            if (g_CoopWhipAim) {
+                RicCreateEntFactoryFromEntity(g_CurrentEntity, FACTORY(BP_ARM_BRANDISH_WHIP, 1), 0);
+            }
+        } else if (PLAYER.pose < AIM_POSE && !InAir() && (g_CoopWhipAim == AIM_DOWN || g_CoopWhipAim >= AIM_DOWN_RIGHT)) {
+            g_CoopWhipAim = AIM_NONE; // landed before it flew out
+        }
+        s_AimHeld = pad;
+    }
+    if (!g_CoopWhipAim || PLAYER.pose < AIM_POSE) {
+        return AIM_NONE;
+    }
+    if (update) { // his held whip's armless body, as D_80155738, ric_anim_brandish_whip and D_80155740
+        PLAYER.animCurFrame = PLAYER.step == PL_S_CROUCH ? 0xD1 : PLAYER.step == PL_S_STAND ? 0xD0 : 0xD2;
+    }
+    return g_CoopWhipAim;
+}
+
+// A link's pull in an aimed lash: the forward one's (D_80155AAC, halved as RicEntityWhip does), turned.
+void CoopRicWhipPull(Entity* self, int aim) {
+    s32 pull = PLAYER.pose == AIM_POSE ? FIX(16) : FIX(26);
+    s32 x = aim == AIM_UP || aim == AIM_DOWN ? 0 : AIM_DIAG(pull);
+
+    self->velocityX = PLAYER.facingLeft ? -x : x;
+    self->velocityY = x ? x : pull;
+    if (aim == AIM_UP || aim == AIM_UP_RIGHT || aim == AIM_UP_LEFT) {
+        self->velocityY = -self->velocityY;
+    }
+}
