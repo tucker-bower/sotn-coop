@@ -18,6 +18,9 @@ patches/sotn-decomp.patch, scripts/rebuild_fixtures.sh,
 then scripts/build_ultimate.py, as after a module change. A merged PR changes them; the agent then
 tests the game main holds.
 
+Before the disk check, reports' savestates unpacked over STATE_DAYS ago are deleted: they're most of
+the space the inbox takes, and each report's zip keeps them (prune_states).
+
 Stops, doing nothing, when local/nightly.stop exists or an open issue is labelled pause-nightly.
 The agent signs in with the long-lived token from `claude setup-token`, kept in
 ~/.config/sotn-coop/claude-token (a normal sign-in expires within days).
@@ -32,6 +35,9 @@ import os
 import smtplib
 import subprocess
 import sys
+import time
+import zipfile
+import zlib
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -43,6 +49,7 @@ PENDING = OUT / "pending.txt"  # items a failed night left unhandled; the next n
 PROMPT = ROOT / "scripts/nightly_prompt.md"
 CONFIG = Path.home() / ".config/sotn-coop"
 INBOX = ("reports", "reddit")
+STATE_DAYS = 14  # how long a report's unpacked savestates stay (12 to 33 MB each; the zip holds them in a fraction)
 # What the fixtures (the disc, the characters' patches, the savestates, SOTN Ultimate's build) are made from
 FIXTURE_PATHS = ["module", "patches", "characters", "scripts/build_disc.sh", "scripts/rebuild_fixtures.sh",
                  "scripts/build_ultimate.py", "scripts/make_debug_starts.py", "harness/savestates.py",
@@ -79,6 +86,40 @@ def paused():
 
 def inbox():
     return {str(p.relative_to(LOCAL)) for d in INBOX if (LOCAL / d).is_dir() for p in (LOCAL / d).iterdir()}
+
+
+def crc_of(path):
+    crc = 0
+    with open(path, "rb") as f:
+        while block := f.read(1 << 22):
+            crc = zlib.crc32(block, crc)
+    return crc
+
+
+def prune_states(reports, keep=(), dry=False):
+    """Deletes reports' savestates unpacked over STATE_DAYS ago, each only if a zip in its report's
+    folder holds the same file: its path, size and checksum. Reports named in `keep` are left alone.
+    Returns how many went, and their bytes (`dry`: would go)."""
+    cutoff = time.time() - STATE_DAYS * 86400
+    count = size = 0
+    for report in sorted(p for p in reports.glob("*") if p.is_dir() and p.name not in keep):
+        old = [p for p in report.rglob("*.state") if p.is_file() and not p.is_symlink() and p.stat().st_mtime < cutoff]
+        if not old:
+            continue
+        zipped = set()
+        for z in report.glob("*.zip"):
+            try:
+                with zipfile.ZipFile(z) as f:
+                    zipped |= {(i.filename, i.file_size, i.CRC) for i in f.infolist()}
+            except (OSError, zipfile.BadZipFile):
+                pass  # its savestates stay
+        for p in old:
+            n = p.stat().st_size
+            if (p.relative_to(report).as_posix(), n, crc_of(p)) in zipped:
+                if not dry:
+                    p.unlink()
+                count, size = count + 1, size + n
+    return count, size
 
 
 def clean_main():
@@ -192,9 +233,18 @@ def main():
     if why:
         log(f"paused: {why}")
         return 0
-    if run([sys.executable, "scripts/disk_space.py"]).returncode:
-        log("stopped: not enough disk space")
-        email(f"SOTN Co-op nightly {day}: stopped, disk space", "scripts/disk_space.py says there isn't room to build and test.")
+    carried = set(PENDING.read_text().split()) if PENDING.exists() else set()
+    try:
+        count, size = prune_states(LOCAL / "reports", {Path(c).name for c in carried | set(a.item)}, a.dry_run)
+        if count:
+            log(f"{'dry run: would delete' if a.dry_run else 'deleted'} {count} old unpacked savestate(s), {size / 1e9:.1f} GB (their zips keep them)")
+    except OSError as e:  # tidying never stops a night
+        log(f"couldn't delete old savestates: {e}")
+    r = run([sys.executable, "scripts/disk_space.py"])
+    if r.returncode:
+        why = r.stderr.strip()
+        log(f"stopped: not enough disk space: {why}")
+        email(f"SOTN Co-op nightly {day}: stopped, disk space", f"There isn't room to build and test.\n\n{why}")
         return 1
 
     before = inbox()
@@ -204,7 +254,6 @@ def main():
         log("fetch: " + " / ".join(r.stdout.strip().splitlines()[:2]))
     except subprocess.TimeoutExpired:
         log("fetch timed out after 30 min; going on with what arrived")
-    carried = set(PENDING.read_text().split()) if PENDING.exists() else set()
     new = sorted((inbox() - before) | set(a.item) | {c for c in carried if (LOCAL / c).exists()})
     log(f"{len(new)} new: {', '.join(new) or 'nothing'}")
     if not new and not a.force:
