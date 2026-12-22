@@ -684,21 +684,61 @@ def partner_stopwatch_ends_when_partner_leaves_alucard_and_richter(run):
     perpetually frozen". Richter's body runs his code in Alucard's game, so his Stopwatch freezes
     Alucard's stage too, and his Stopwatch's end lifts it. Richter throws it beside Alucard and
     leaves the room at once: Alucard's enemies move again, and stay moving."""
+    from session_m8 import reload_game
     from session_shared import into_hall
     a, b = run.s.a, run.s.b
+    run.expect(reload_game(run, b) and b.mailbox("self_presence").character == 1, "B plays Richter")
     into_hall(run)
     b.write(SUBWEAPON, SUBWPN_STOPWATCH, "<i")
     b.write(HEARTS, 99, "<i")
     run.step(10)
     froze = []
     for t in range(20):
-        run.step(1, ("", "up+square"))
+        run.step(1, ("", "up+circle"))
         froze.append(a.read(STAGE_FROZEN, "<B"))
     run.expect(any(froze), "Richter's Stopwatch freezes Alucard's stage too", frozen=froze)
     arrive(run, b, NO4, NO4_ICE_LAKE, 200, 100)
     run.step(600)
     run.expect(not a.read(STAGE_FROZEN, "<B"), "Alucard's stage moves again after Richter has gone",
                frozen=a.read(STAGE_FROZEN, "<B"))
+
+
+@session_scenario(characters=(0, 1))
+def partner_whip_aims_alucard_and_richter(run):
+    """#439: Richter's body in Alucard's game lashes the way he does in his own: up, a diagonal, and
+    down in a jump; and his sub-weapon throw (#37, ↑ + ○) is a throw there too, not a lash."""
+    from module import symbols
+    from scenarios_m8 import points, whip_line
+    from session_m8 import reload_game
+    from session_shared import into_hall
+    a, b = run.s.a, run.s.b
+    run.expect(reload_game(run, b) and b.mailbox("self_presence").character == 1, "B plays Richter")
+    into_hall(run)
+    body = symbols()["g_CoopSpikeBody"]
+    b.write(SUBWEAPON, 1, "<i")
+    b.write(HEARTS, 50, "<i")
+
+    def lash(pads):
+        """(where his whip points in his game, in Alucard's) once it's out."""
+        ways = [set(), set()]
+        for p in [*pads, *[""] * 30]:
+            for g in (a, b):
+                g.write(0x80072F1C, 60, "<h")  # g_Player.timers[PL_T_INVINCIBLE]: no enemy ends it
+            run.step(1, ("", p))
+            for k, (g, base) in enumerate(((b, "g_Entities"), (a, body))):
+                s = whip_line(g, base)
+                if s["pose"] == 6 and s["body"] in (0xD0, 0xD2, 0x2C):
+                    ways[k].add(points(s))
+        run.step(30)
+        return [w - {None} for w in ways]
+
+    for way, pads in (("up", ["up+square"] * 3 + ["up"] * 30), ("up+right", ["up+right+square"] * 3 + ["up+right"] * 30),
+                      ("down+left", ["cross"] * 16 + ["down+left+square"] * 3 + ["down+left"] * 24)):
+        his, shown = lash(pads)
+        run.expect(his == {way} and shown == {way}, f"{way}: the same in both games", his=sorted(his), alucards=sorted(shown))
+    his, shown = lash(["up+circle"] * 3 + ["up"] * 30)
+    run.expect(not his and not shown and b.read(HEARTS, "<i") == 49, "↑ + ○: a throw in both", his=sorted(his), alucards=sorted(shown),
+               hearts=b.read(HEARTS, "<i"))
 
 
 WATER_DEPTH = 0x80097448  # g_unkGraphicsStruct.D_80097448: the water's depth at the player, which its physics read

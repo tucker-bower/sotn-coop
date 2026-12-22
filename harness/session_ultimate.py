@@ -183,7 +183,7 @@ def characters_play(run, pair):
         g.write(SUBWEAPON_U, 1)  # the dagger (Maria: her first guardian)
         g.write(HEARTS_U, 50, "<i")
     s0 = [g.snapshot() for g in games]
-    throw = ["up+triangle" if c == 3 else "up+square" for c in pair]  # Ultimate Maria's guardians: Triangle
+    throw = ["up+triangle" if c == 3 else "up+circle" if c == 1 else "up+square" for c in pair]  # Ultimate Maria's guardians: Triangle; Richter's: Circle (#37)
     for i, p in enumerate(["left"] * 90 + ["left+cross"] * 6 + [""] * 40 + ["throw"] * 3 + [""] * 60):
         run.step(1, p1=tuple(t if p == "throw" else p for t in throw))
     for k, g in enumerate(games):

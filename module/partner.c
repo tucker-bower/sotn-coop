@@ -1508,6 +1508,9 @@ static void Run(const CoopPresence* p, u16 pad, s32 hit, bool again) {
     pad0 = g_pads[0];
     options = g_CoopOptions; // its one-button moves are on or off as the partner has them
     g_CoopOptions = (options & ~OPT_SHORTCUTS) | ((p->flipX & FLIP_SHORTCUTS) ? OPT_SHORTCUTS : 0);
+    if (B->chr == CHAR_ULT_RICHTER) { // in his own game he runs retail Richter's code: no aimed whip, ↑ + □ throws
+        g_CoopOptions |= OPT_NO_WHIP_AIM | OPT_NO_SUBWPN_CIRCLE;
+    }
     g_pads[0].pressed = pad;
     g_pads[0].tapped = pad & ~B->prevPad;
     g_pads[0].repeat = g_pads[0].tapped;

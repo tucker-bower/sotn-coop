@@ -458,13 +458,18 @@ def hit(run, params, points=0x3E):
     return taken
 
 
+def throw_pad(ch):
+    """The buttons that throw a sub-weapon, with every castle rule at its default."""
+    return "up+circle" if ch == CHAR_RICHTER else "up+square"
+
+
 def throw(run, subweapon, frames=60):
-    """Throws a sub-weapon (↑ + □); returns (hearts spent, the highest attack among the player's
+    """Throws a sub-weapon (↑ + □, Richter's ↑ + ○: #37); returns (hearts spent, the highest attack among the player's
     sub-weapon entities meanwhile)."""
     e = run.emu
     e.write(SUBWEAPON, subweapon)
     e.write(HEARTS, 50, "<i")
-    run.step(2, "up+square")
+    run.step(2, throw_pad(mailbox(run).self_presence().character))
     top = 0
     for _ in range(frames):
         run.step(1)
@@ -1221,8 +1226,8 @@ DAGGER = 1
 
 
 def daggers_thrown(run, mb, character, frames=180, every=4, subweapon=DAGGER):
-    """How many sub-weapons (a heart each) this character throws in `frames`, Up held and Square
-    tapped every `every`."""
+    """How many sub-weapons (a heart each) this character throws in `frames`, Up held and the
+    throw's button tapped every `every`."""
     e = run.emu
     reload_as(run, mb, character)
     run.step(30)
@@ -1230,7 +1235,7 @@ def daggers_thrown(run, mb, character, frames=180, every=4, subweapon=DAGGER):
     e.write(HEARTS, 99, "<i")
     run.step(2)
     for i in range(frames):
-        run.step(1, p1="up+square" if i % every == 0 else "up")
+        run.step(1, p1=throw_pad(character) if i % every == 0 else "up")
     run.step(60)
     return 99 - e.read(HEARTS, "<i")  # a dagger costs a heart, for each of them
 
@@ -1243,3 +1248,199 @@ def subweapon_rate_richter(run):
     mb = mailbox(run)
     got = {"Alucard": daggers_thrown(run, mb, CHAR_ALUCARD), "Richter": daggers_thrown(run, mb, CHAR_RICHTER)}
     run.expect(got["Richter"] * 10 >= got["Alucard"] * 8, "Richter throws at least 80% as many daggers as Alucard", **got)
+
+
+WHIP_LINKS = range(16, 24)  # g_Entities: the whip's 8 hitting links, from his hand to the tip
+E_ARM = 31                  # the arm of his held whip and of an aimed lash
+PLAYER_POSE = 0x50          # Entity.pose
+WHIP_AIMS = ("up", "up+right", "right", "down+right", "down", "down+left", "left", "up+left")
+
+
+def whip_line(e, base="g_Entities"):
+    """The whip as it hits, his own or (base) a partner's body's: (from hand to tip in px: x, y; the body's and arm's frames; pose, whip state)."""
+    raw = e.read_bytes(base, 0xBC * 32)
+    at = lambda i: (struct.unpack_from("<i", raw, i * 0xBC)[0] / 65536, struct.unpack_from("<i", raw, i * 0xBC + 4)[0] / 65536)
+    (x0, y0), (x1, y1) = at(WHIP_LINKS[0]), at(WHIP_LINKS[-1])
+    frame = lambda i: struct.unpack_from("<H", raw, i * 0xBC + 0x56)[0] & 0x1FF
+    return dict(x=x1 - x0, y=y1 - y0, body=frame(0), arm=frame(E_ARM) if struct.unpack_from("<H", raw, E_ARM * 0xBC + 0x26)[0] else 0,
+                pose=struct.unpack_from("<H", raw, PLAYER_POSE)[0], whip=e.read(WHIP_STATE, "<H"),
+                attack=struct.unpack_from("<h", raw, WHIP_LINKS[-1] * 0xBC + 0x40)[0])
+
+
+def lash(run, pad, air=False, held=True, shots=None):
+    """A lash with this direction (in a jump: near its top), to its end: (the line at its longest, every frame's)."""
+    e = run.emu
+    if air:
+        run.step(2, "cross")
+        run.step(14, "cross")
+    run.step(2, "+".join(x for x in (pad, "square") if x))
+    seen = []
+    for i in range(40):
+        run.step(1, pad if held else "")
+        seen.append(whip_line(e))
+        if shots and seen[-1]["pose"] == 6 and not any(s["pose"] == 6 for s in seen[:-1][-6:-5]):
+            e.screenshot(str(shots))
+        if seen[-1]["whip"] == 0:
+            break
+    out = [s for s in seen if s["pose"] == 6 and s["whip"] == 1]
+    run.step(60)
+    return (max(out, key=lambda s: s["x"] ** 2 + s["y"] ** 2) if out else None), seen
+
+
+def points(line):
+    """Which way a lash went: "up+right"..., or None if it's slack or between two."""
+    if not line:
+        return None
+    reach = (line["x"] ** 2 + line["y"] ** 2) ** .5
+    if reach < 30:
+        return None
+    x, y = line["x"] / reach, line["y"] / reach
+    name = "+".join(n for n, on in (("up", y < -.38), ("down", y > .38), ("right", x > .38), ("left", x < -.38)) if on)
+    return name if min(abs(abs(x) - k) for k in (0, .707, 1)) < .15 else None
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def richter_whip_aims(run):
+    """#439: □ with a direction held lashes his whip that way, all 8 in the air, up, its diagonals and
+    ahead on the ground (↓ + □ there is still the crouching lash), as far and as hard as his own lash
+    ahead, with his held whip's body and arm. A direction let go before the chain flies still counts.
+    With the castle's rule off, every lash is straight ahead."""
+    from coop_env import TOOLS
+    from link.mailbox import RULE_NO_WHIP_AIM
+    e, mb = run.emu, mailbox(run)
+    reload_as(run, mb, CHAR_RICHTER)
+    e.write(SUBWEAPON, 1, "<i")  # a dagger and hearts: ↑ + □ whips all the same
+    e.write(HEARTS, 50, "<i")
+    run.step(30)
+    start = e.save_state()
+    pics = TOOLS["out"] / "richter_whip_aims"
+    pics.mkdir(parents=True, exist_ok=True)
+
+    def one(pad, air, off=0, held=True, shot=True):
+        e.load_state(start)
+        mb.set_rules(off=off)
+        run.step(2)
+        return lash(run, pad, air, held, pics / f"{'air' if air else 'ground'}-{pad or 'none'}.png" if shot and not off else None)
+
+    ahead, frames = one("", False)
+    reach = (ahead["x"] ** 2 + ahead["y"] ** 2) ** .5
+    air = {d: one(d, True)[0] for d in WHIP_AIMS}
+    run.expect(all(points(air[d]) == d for d in air), "in the air, all 8 directions", got={d: points(v) for d, v in air.items()}, lines=air)
+    ground = {d: one(d, False)[0] for d in WHIP_AIMS if "down" not in d}
+    run.expect(all(points(ground[d]) == d for d in ground), "on the ground, up, its diagonals and ahead",
+               got={d: points(v) for d, v in ground.items()}, lines=ground)
+    lines = [*air.values(), *ground.values()]
+    far = [(s["x"] ** 2 + s["y"] ** 2) ** .5 if s else 0 for s in lines]
+    run.expect(all(abs(f - reach) < 8 for f in far), "each reaches as far as his own lash", own=reach, reach=far)
+    run.expect(ahead["attack"] > 0 and all(s and s["attack"] == ahead["attack"] for s in lines), "and hits as hard",
+               own=ahead["attack"], got=[s and s["attack"] for s in lines])
+    aimed = [v for d, v in [*air.items(), *ground.items()] if d not in ("left", "right")]
+    run.expect(all(s and s["body"] in (0xD0, 0xD2) and s["arm"] for s in aimed), "with the held whip's body and arm",
+               got=[s and (s["body"], s["arm"]) for s in aimed])
+    down = one("down", False)
+    run.expect(points(down[0]) in ("left", "right") and down[0]["body"] == 0x35, "↓ + □ on the ground is still the crouching lash",
+               got=down[0])
+    up, tap = one("up", False)[1], one("up", False, held=False)
+    run.expect(points(tap[0]) == "up", "a tapped ↑ + □ goes up too", got=tap[0])
+    run.expect(len(up) == len(frames), "and it takes as long as his own lash", own=len(frames), aimed=len(up))
+    off = {d: points(one(d, True, off=RULE_NO_WHIP_AIM)[0]) for d in ("up+right", "down+left", "down")}
+    run.expect(off["up+right"] == "right" and off["down+left"] == "left" and off["down"] in ("left", "right"),
+               "with the castle's rule off, straight ahead", got=off)
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def richter_subweapon_button(run):
+    """#37: with "Richter's sub-weapons on Up + Circle" on, ↑ + ○ throws and ↑ + □ whips (up); with it
+    off, ↑ + □ throws as in his own game and ↑ + ○ doesn't, whatever the whip's own rule says. ↑ + □
+    still throws while the first hand holds a sword, and ↑ + ○ with no sub-weapon is the second hand."""
+    from link.mailbox import RULE_NO_SUBWPN_CIRCLE, RULE_NO_WHIP_AIM
+    e, mb = run.emu, mailbox(run)
+    sword = OFFHAND_ITEMS[0][0]
+    fresh = e.save_state()
+
+    def ready(first=0, second=0):
+        e.load_state(fresh)
+        e.write(EQUIPMENT, first)
+        e.write(EQUIPMENT + 4, second)
+        reload_as(run, mb, CHAR_RICHTER)
+        run.step(120)
+        return e.save_state()
+
+    def press(start, pad, off=0, subweapon=1):
+        e.load_state(start)
+        mb.set_rules(off=off)
+        e.write(SUBWEAPON, subweapon, "<i")
+        e.write(HEARTS, 50, "<i")
+        run.step(2)
+        run.step(2, pad)
+        swung, lines = False, []
+        for _ in range(40):
+            run.step(1, "up")
+            swung |= bool(weapon_ids(e))
+            lines.append(whip_line(e))
+        out = [s for s in lines if s["pose"] == 6 and s["whip"] == 1]
+        return dict(threw=50 - e.read(HEARTS, "<i"), whip=points(max(out, key=lambda s: s["x"] ** 2 + s["y"] ** 2)) if out else None, swung=swung)
+
+    bare = ready()
+    got = press(bare, "up+circle")
+    run.expect(got["threw"] == 1 and not got["whip"], "↑ + ○ throws, once", got=got)
+    got = press(bare, "up+square")
+    run.expect(got == dict(threw=0, whip="up", swung=False), "↑ + □ whips up, no hearts spent", got=got)
+    got = press(bare, "up+square", off=RULE_NO_SUBWPN_CIRCLE)
+    run.expect(got["threw"] == 1 and not got["whip"], "off: ↑ + □ throws, as in his own game", got=got)
+    got = press(bare, "up+circle", off=RULE_NO_SUBWPN_CIRCLE)
+    run.expect(not got["threw"], "off: ↑ + ○ doesn't", got=got)
+    got = press(bare, "up+square", off=RULE_NO_SUBWPN_CIRCLE, subweapon=0)
+    run.expect(got["whip"] == "up", "off, with no sub-weapon: ↑ + □ whips up", got=got)
+    got = press(bare, "up+circle", off=RULE_NO_WHIP_AIM)
+    run.expect(got["threw"] == 1, "the directional whip off: ↑ + ○ still throws", got=got)
+    got = press(bare, "up+square", off=RULE_NO_WHIP_AIM)
+    run.expect(got["threw"] == 0 and got["whip"] in ("left", "right"), "...and ↑ + □ whips ahead", got=got)
+    armed = ready(sword, sword)
+    got = press(armed, "up+square")
+    run.expect(got["threw"] == 1 and not got["swung"] and not got["whip"], "a sword in the first hand: ↑ + □ still throws", got=got)
+    got = press(armed, "up+circle")
+    run.expect(got["threw"] == 1 and not got["swung"], "...and ↑ + ○ throws, not the second hand's sword", got=got)
+    got = press(armed, "up+circle", subweapon=0)
+    run.expect(got["swung"], "with no sub-weapon, ↑ + ○ swings the second hand's sword", got=got)
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def richter_whip_aims_hit(run):
+    """#439: an aimed lash hurts what's in its way: a zombie held 45 px above, up and to
+    the right, or ahead of him loses HP, the same amount each way, once a lash. Ahead still
+    reaches nothing above him."""
+    e, mb = run.emu, mailbox(run)
+    e.write(EQUIPMENT, 0)
+    e.write(SUBWEAPON, 0, "<i")
+    reload_as(run, mb, CHAR_RICHTER)
+    mb.command(CMD_ARRIVE, NO3, HALL_ROOM, 1300, 200)
+    wait(run, lambda: (lambda p: p.room_id == HALL_ROOM and p.flags & IN_PLAY and not p.flags & BUSY)(
+        mb.self_presence()), 900, "arrived in the hall")
+    run.step(90)
+    run.step(4, "right")
+    run.step(20)
+    enemy, full = e.entity(min(s for s, hp in enemies_hp(e).items() if 0 < hp < 32767)), 20000
+    start = e.save_state()
+    spots = {"up": (12, -52), "up+right": (45, -40), "right": (55, -6)}
+
+    def hurt(way, spot):
+        e.load_state(start)
+        lost = []
+        for i in range(40):
+            e.write(0x80072F1C, 60, "<h")  # g_Player.timers[PL_T_INVINCIBLE]
+            for axis, d in enumerate(spots[spot]):
+                e.write(enemy + 4 * axis, e.read(e.entity(0) + 4 * axis, "<i") + (d << 16), "<i")
+            e.write(enemy + HIT_POINTS, full, "<h")
+            e.write(enemy + 0x40, 0, "<h")  # its own attack
+            run.step(1, f"{way}+square" if i < 2 else way if i < 12 else "")
+            if full != e.read(enemy + HIT_POINTS, "<h"):
+                lost.append(full - e.read(enemy + HIT_POINTS, "<h"))
+        return lost
+
+    got = {f"{way} at {spot}": hurt(way, spot) for way in spots for spot in spots}
+    own = got["right at right"]
+    run.expect(len(own) == 1 and all(got[f"{w} at {w}"] == own for w in spots), "each way hits what's there, as hard as ahead, once",
+               got=got)
+    run.expect(not got["right at up"] and not got["right at up+right"] and not got["up at right"],
+               "his own lash ahead reaches neither above him, and the one up nothing ahead", got=got)

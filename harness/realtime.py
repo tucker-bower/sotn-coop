@@ -55,7 +55,7 @@ def walker(way, attack=24):
 def masher(seed):
     """Everything a restless player presses: moves, attacks, shield, subweapons, Start now and then."""
     rng, pad, left = random.Random(seed), "", 0
-    chords = ["right", "left", "right+square", "left+square", "cross", "right+cross", "up+square",
+    chords = ["right", "left", "right+square", "left+square", "cross", "right+cross", "up+square", "up+circle",
               "circle", "down", "down+cross", "triangle", "l1", "r1", "left+cross", "right+circle"]
 
     def bot(s, t):

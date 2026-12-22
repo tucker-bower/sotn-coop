@@ -182,7 +182,7 @@ def subweapons(run, ch):
     """Every subweapon the castle has (1-9), thrown by every character (up + attack): it costs
     hearts, makes its entities, and the game plays on. For Maria, each is picked up while she holds
     the cat: four become a guardian, the rest leave her the cat (MARIA_GUARDIAN, D118)."""
-    got = subweapon_sweep(run, ch, ["up+square"] * 2)
+    got = subweapon_sweep(run, ch, ["up+circle" if ch == CHAR_RICHTER else "up+square"] * 2)  # Richter's: #37
     bad = [g for g in got if not g["ok"]]
     run.expect(not bad, f"every subweapon works for {NAMES[ch].capitalize()}", bad=bad)
 
