@@ -664,10 +664,10 @@ index 4fd8301..60ba98f 100644
      if (self->hitFlags) {
          g_Player.unk44 |= 0x80;
 diff --git a/src/ric/pl_collision.c b/src/ric/pl_collision.c
-index 17a7d39..71c0714 100644
+index 17a7d39..1a37515 100644
 --- a/src/ric/pl_collision.c
 +++ b/src/ric/pl_collision.c
-@@ -170,14 +170,29 @@ bool RicCheckInput(s32 checks) {
+@@ -170,14 +170,34 @@ bool RicCheckInput(s32 checks) {
              return true;
          }
      }
@@ -677,6 +677,11 @@ index 17a7d39..71c0714 100644
 +    // once the last throw's 4 frames are past, up to the sub-weapon's chain limit
 +    if (g_Player.unk46 == 3 && checks & CHECK_ATTACK && !g_Player.timers[PL_T_10] &&
 +        (g_Player.padTapped & COOP_THROW_BUTTON) && RicDoSubweapon() == 0) {
++        return true;
++    }
++    // #37: a sub-weapon on ↑ + ○ (here, not with □ below, where Ultimate's code differs)
++    if (!g_Player.unk46 && checks & CHECK_ATTACK && COOP_SUBWPN_CIRCLE &&
++        (g_Player.padTapped & PAD_CIRCLE) && RicDoAttack()) {
 +        return true;
 +    }
 +#endif
@@ -697,20 +702,6 @@ index 17a7d39..71c0714 100644
          !(PLAYER.facingLeft == 0 &&
            g_Player.colFloor[2].effects & EFFECT_UNK_8000) &&
          !(PLAYER.facingLeft &&
-@@ -192,7 +207,12 @@ bool RicCheckInput(s32 checks) {
-         RicSetJump();
-         return true;
-     }
--    if (checks & CHECK_ATTACK && (g_Player.padTapped & PAD_SQUARE) &&
-+    if (checks & CHECK_ATTACK &&
-+#ifdef COOP_RIC
-+        (g_Player.padTapped & (PAD_SQUARE | COOP_THROW_BUTTON)) &&
-+#else
-+        (g_Player.padTapped & PAD_SQUARE) &&
-+#endif
-         RicDoAttack()) {
-         return true;
-     }
 diff --git a/src/ric/pl_main.c b/src/ric/pl_main.c
 index 0094426..aca7d4a 100644
 --- a/src/ric/pl_main.c
