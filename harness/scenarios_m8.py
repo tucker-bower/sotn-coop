@@ -875,7 +875,7 @@ def weapon_ids(e):
 SHEET_COPIES = 0x80700000  # module/coop_api.h WEAPON_SHEET_ADDR: each hand's sheet (16 KB), kept in the 8MB
 
 
-@per_character
+@per_character(only="maria")  # Richter's twin pruned (D249): the same hand code
 def hands_like_alucard(run, ch):
     """As Alucard's: □ uses the first hand and ○ the second. With nothing in the first hand □ is
     their own attack (the whip, the owl); with a weapon there □ swings it and ↑+□ still throws the
