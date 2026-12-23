@@ -467,3 +467,35 @@ def maria_owl_after_the_pause_menu(run):
         results.append((what, n))
     for what, n in results:
         run.expect(n and n > 40, f"{what}: her owl draws", pixels=n)
+
+
+AXE_LORD_ARMOR, ARMOR_SLOT = 0x19, 3  # include/items.h; g_Status.equipment[3]
+STATUS_AXEARMOR = 0x1000000          # PLAYER_STATUS_AXEARMOR (include/game.h), g_Player.status at 0x35C
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def axe_lord_armor_richter_and_maria(run):
+    """Reports 20261222-133130, 20261222-133230 and issue 478: the Axe Lord Armor equipped on
+    Richter made him a red Axe Armor that couldn't move, and on Maria scrambled the screen. The
+    menu's close loads the armor's weapon (0xD8) in both hands and asks it (func_8010A234) whether
+    to turn the player into an Axe Armor, which only Alucard's code can be. For them it's armor
+    only: they keep their own sprite and walk."""
+    from link.mailbox import CHAR_RICHTER
+    e, mb = run.emu, mailbox(run)
+    start = e.save_state()
+    for character, name in ((CHAR_RICHTER, "Richter"), (CHAR_MARIA, "Maria")):
+        e.load_state(start)
+        reload_as(run, mb, character)
+        run.step(120)
+        anim = e.read("g_Entities", "<H", 0x54)  # PLAYER.animSet
+        e.write(EQUIPMENT + 4 * ARMOR_SLOT, AXE_LORD_ARMOR, "<I")
+        pause_menu(run, e)
+        x0 = e.read("g_Entities", "<h", 2) + e.read("g_Tilemap", "<h", 0xA)  # in the room: the camera scrolls
+        run.step(40, "right")
+        x1 = e.read("g_Entities", "<h", 2) + e.read("g_Tilemap", "<h", 0xA)
+        status = e.read("g_Player", "<I", 0x35C)
+        run.expect(not status & STATUS_AXEARMOR, f"{name}: not an Axe Armor", status=hex(status))
+        run.expect(e.read("g_Entities", "<H", 0x54) == anim, f"{name}: still drawn as themself",
+                   animSet=hex(e.read("g_Entities", "<H", 0x54)), was=hex(anim))
+        run.expect(x1 - x0 > 10, f"{name}: walks", x0=x0, x1=x1)
+

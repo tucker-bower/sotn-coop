@@ -819,11 +819,25 @@ static s32 HandAttack(s32 hand) {
     return IsWeapon(Category(hand)) && WeaponOvl(hand) != 0xFF ? g_Status.attackHands[hand] : 0;
 }
 
+// The Axe Lord Armor (#478): with it on, the menu's close loads its weapon (0xD8) in both hands
+// and asks the first hand's (func_8010A234: GetWeaponId) whether to turn the player into an Axe
+// Armor, Alucard's sprite and code: Richter became one that couldn't move, and the Marias scrambled
+// the screen. make_all runs just before that question; for anyone but Alucard the armor's weapon
+// answers "none", and the armor is only armor.
+#define AXE_LORD_EQUIP 0xD8 // the armor's stand-in weapon (src/dra/menu.c LoadWeaponPrg)
+static void NoAxeArmor(u32 character) {
+    if (character != CHAR_ALUCARD && g_Status.wornEquipment[ARMOR_SLOT - HEAD_SLOT] == ITEM_AXE_LORD_ARMOR &&
+        g_EquippedWeaponIds[0] == g_EquipDefs[AXE_LORD_EQUIP].weaponId) {
+        ((u32*)WEAPON_PRG(0))[GET_WEAPON_ID] = (u32)NoWeaponId;
+    }
+}
+
 void MakeAttHook(void) {
     u32 character = CharacterLoaded();
     bool hands;
 
     make_att();
+    NoAxeArmor(character);
     if (!CHAR_COOP(character)) {
         return;
     }
