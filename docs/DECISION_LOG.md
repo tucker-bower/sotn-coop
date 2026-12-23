@@ -1196,3 +1196,7 @@ Options › Help › Install another version lists the published releases and in
 - **The button:** ↑ + □ threw sub-weapons, so aiming up needs another. ↑ + ○ throws, and □ only whips. While □ holds a weapon instead of the whip, ↑ + □ still throws; with no sub-weapon, ↑ + ○ is the second hand's. With the button rule off, ↑ + □ throws if it can and otherwise whips up. Options considered: throwing on ↑ + □ whenever he has hearts, which makes aiming up unreliable.
 - **Castle rules, not a player's own,** as D244: the partner's copy of him must play the same buttons the same way. They're his overlay's OPT_NO_WHIP_AIM and OPT_NO_SUBWPN_CIRCLE, the last two free bits of g_CoopOptions.
 - **Not Ultimate Richter:** he runs retail Richter's code (D184), so he keeps the lash ahead and ↑ + □, and his body in a partner's game has both turned off.
+
+**D249: The 1.5.16 prune** (agent-default, 2026-12-23, the nightly)
+- From `--history`, 13 tests never caught anything in 20 or more runs and cost 10 s or more. **Removed:** `hands_like_alucard_richter` (41 runs, 10 s): Maria's twin runs the same hand code (`offhand.c`), and Richter's own ↑ + ○ throw is `richter_subweapon_button`'s, in the gate.
+- **Kept:** D247's eight, and `sotn_ultimate_coop_richter_and_maria` and `sotn_ultimate_richter_and_ultimate_maria` (22 runs, 12 s each): each is the only check that its characters load and play on Ultimate's disc, and 7 of the night's 9 reports came from Richter and Maria on that disc.
