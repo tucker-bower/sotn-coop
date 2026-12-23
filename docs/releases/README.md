@@ -30,6 +30,7 @@ Release notes for the versions we've published.
 | `v1.5.13.md` | Richter's chained backflips with the Gravity Boots; water physics in a shared room. |
 | `v1.5.15.md` | Richter's directional whip, and his sub-weapons on Up + Circle. |
 | `v1.5.14.md` | An Alucard partner's Estoc recolouring Richter and Maria; Richter's whip stuck out after an air jump. |
+| `v1.5.16.md` | The Axe Lord Armor no longer breaks Richter and Maria. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
