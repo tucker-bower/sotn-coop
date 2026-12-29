@@ -362,7 +362,9 @@ static void __attribute__((used)) RenderEntitiesHook(void) {
     OffhandRenderStart();
     CharacterRenderStart();
     FamiliarHideOwn();
+    CarryHangStart(CharacterLoaded(), false, 0);
     RenderEntities();
+    CarryHangEnd();
     FamiliarDrawOwn();
     CharacterRenderEnd();
     OffhandRenderEnd();

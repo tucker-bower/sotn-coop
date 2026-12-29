@@ -19,6 +19,7 @@
 #include "character.h"
 #include "familiar.h"
 #include "arrive.h"
+#include "carry.h"
 #include "vram.h"
 #include <sfx.h>
 
@@ -2257,7 +2258,9 @@ static void Draw(void) {
             g_Entities[i].animCurFrame = 0;
         }
     }
+    CarryHangStart(B->chr, true, PartnerLive() ? Presence()->flipX : 0);
     RenderEntities();
+    CarryHangEnd();
     for (i = 0; i < 256; i++) {
         g_Entities[i].animCurFrame = frames[i];
     }
