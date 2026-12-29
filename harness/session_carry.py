@@ -28,7 +28,7 @@ def bat(run, g):
     """g turns into a bat and rises off the floor. Both have the relic, as in a real castle: one
     only g has is sent to the partner as a find (#356), mid-test."""
     for each in run.s.games:
-        each.write(SOUL_OF_BAT + each.status_shift(), ACTIVE, "<B")
+        each.write(SOUL_OF_BAT, ACTIVE, "<B")
     run.step(5)
     pads = lambda pad: (pad, "") if g is run.s.a else ("", pad)
     run.step(4, p1=pads("r1"))
@@ -123,7 +123,7 @@ def body(g, field, fmt="<h"):
 
 def both_have_the_bat(run):
     """As in a real castle: a relic found by one is given to both (progress.c)."""
-    run.s.b.write(SOUL_OF_BAT + run.s.b.status_shift(), ACTIVE, "<B")
+    run.s.b.write(SOUL_OF_BAT, ACTIVE, "<B")
 
 
 @session_scenario(characters=(0, CHAR_RICHTER))
