@@ -1,12 +1,13 @@
 """Hanging onto Bat Alucard (design/bat-carry.md): a castle rule, in two real games."""
 
-from link.mailbox import BUSY, CHAR_RICHTER, FLIP_BAT, FLIP_CARRIED, RULE_BAT_CARRY
+from link.mailbox import BUSY, CHAR_MARIA, CHAR_RICHTER, CHAR_ULT_MARIA, FLIP_BAT, FLIP_CARRIED, RULE_BAT_CARRY
 from module import symbols
 from session import session_scenario
 from session_m15 import load_characters
 from session_progress import arrive
 from session_rules import rules
 from session_shared import HALL, into_hall
+from session_ultimate import ULT
 
 SOUL_OF_BAT = 0x80097964  # g_Status.relics[0]
 ACTIVE = 3
@@ -156,3 +157,70 @@ def bat_carry_through_a_door_still_a_bat(run):
     run.expect(body(b, BODY_ANIM_SET) == ANIM_SET_BAT, "Richter's game draws him as a bat",
                anim_set=body(b, BODY_ANIM_SET),
                forms=b.read(symbols()["g_CoopBodyForms"], "<I") if "g_CoopBodyForms" in symbols() else None)
+
+
+# Maria hangs by her hands, in her high jump's pose without the owl (module/carry.c).
+PLAYER_FRAME = 0x56
+OWL_FRAMES = range(119, 124)
+OWL_SHEETS = 0x8013C020 + 0x6F * 4  # SPRITESHEET_PTR: those frames' graphics, with the owl
+
+
+def hangs(g):
+    """Frames drawn hanging: (this game's Maria, a partner's)."""
+    at = symbols()["g_CoopHangs"]
+    return g.read(at, "<H"), g.read(at + 2, "<H")
+
+
+def maria_hangs(run):
+    """Both games draw a carried Maria hanging from the bat, facing its way. Only the drawing
+    changes: once she drops off, she's drawn as before, and her high jump still has its owl."""
+    a, b = run.s.a, run.s.b
+    both_have_the_bat(run)
+    setup(run)
+    sheets = [b.read(OWL_SHEETS + 4 * i, "<I") for i in range(5)]
+    run.expect(hangs(b)[0] == 0 and hangs(a)[1] == 0, "not hanging yet", a=hangs(a), b=hangs(b))
+    grab(run, a, b)
+    run.step(20, p1=("right+up", ""))
+    for pad, left in (("right", 0), ("left", 1)):
+        ha, hb = hangs(a)[1], hangs(b)[0]
+        run.step(20, p1=(pad, ""))
+        run.expect(hangs(a)[1] - ha == 20 and hangs(b)[0] - hb == 20, "hanging in both games, every frame",
+                   pad=pad, bats_game=hangs(a)[1] - ha, hers=hangs(b)[0] - hb)
+        run.expect(flips(b) & 1 == left, "she faces the bat's way", pad=pad, flip=flips(b))
+    run.expect(b.read("g_Entities", "<H", PLAYER_FRAME) & 0x7FFF not in OWL_FRAMES, "only the drawing changed")
+    run.step(3, p1=("", "cross"))
+    run.step(5)
+    run.expect(not flips(b) & FLIP_CARRIED, "she dropped off", flip=flips(b))
+    ha, hb = hangs(a)[1], hangs(b)[0]
+    run.step(20)
+    run.expect((hangs(a)[1], hangs(b)[0]) == (ha, hb), "drawn as before in both games", a=hangs(a), b=hangs(b))
+    run.expect([b.read(OWL_SHEETS + 4 * i, "<I") for i in range(5)] == sheets, "her high jump has its owl")
+
+
+@session_scenario(characters=(0, CHAR_MARIA))
+def bat_carry_maria_hangs_by_her_hands(run):
+    """Co-op's Maria."""
+    maria_hangs(run)
+
+
+@session_scenario(discs=ULT, characters=(0, CHAR_ULT_MARIA), full=True)
+def bat_carry_ultimate_maria_hangs(run):
+    """SOTN Ultimate's PSP Maria, on its disc: the same art and frames, in her own program."""
+    maria_hangs(run)
+
+
+@session_scenario(characters=(0, CHAR_MARIA))
+def bat_carry_maria_on_her_feet_near_the_floor(run):
+    """The bat too low for her to hang: the floor holds her up, in her own pose, until it rises."""
+    a, b = run.s.a, run.s.b
+    both_have_the_bat(run)
+    setup(run)
+    grab(run, a, b)
+    run.step(60, p1=("down", ""))
+    ha, hb, gap = hangs(a)[1], hangs(b)[0], place(b)[1] - place(a)[1]
+    run.step(10, p1=("down", ""))
+    if flips(b) & FLIP_CARRIED:  # (landed, the bat lets go)
+        run.expect((hangs(a)[1], hangs(b)[0]) == (ha, hb) or gap >= 12, "not hanging with the bat at her waist",
+                   gap=gap, a=hangs(a)[1] - ha, b=hangs(b)[0] - hb)
+    run.step(60, p1=("up", ""))
+    run.expect(hangs(b)[0] > hb or not flips(b) & FLIP_CARRIED, "hanging again once it's up", b=hangs(b)[0] - hb)

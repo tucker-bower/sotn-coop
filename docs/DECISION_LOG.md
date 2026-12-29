@@ -1200,3 +1200,10 @@ Options › Help › Install another version lists the published releases and in
 **D249: The 1.5.16 prune** (agent-default, 2026-12-23, the nightly)
 - From `--history`, 13 tests never caught anything in 20 or more runs and cost 10 s or more. **Removed:** `hands_like_alucard_richter` (41 runs, 10 s): Maria's twin runs the same hand code (`offhand.c`), and Richter's own ↑ + ○ throw is `richter_subweapon_button`'s, in the gate.
 - **Kept:** D247's eight, and `sotn_ultimate_coop_richter_and_maria` and `sotn_ultimate_richter_and_ultimate_maria` (22 runs, 12 s each): each is the only check that its characters load and play on Ultimate's disc, and 7 of the night's 9 reports came from Richter and Maria on that disc.
+
+**D250: A carried Maria hangs from the bat by her hands, as from her owl** (Tucker, 2026-12-28: a player's request, signed off on a clip; how she always looks while carried, not an option)
+- **Her own art:** the owl is painted into her high jump's five frames, so the game makes copies of them with the owl's pixels cleared (`module/carry.c`), from the player's own graphics. The arms are the first frame's in all five, as the owl covers them in the fourth.
+- **Only the drawing changes** (agent-default): her own code still has her falling, so grabbing, flying and letting go are as before. She hangs 24 px below the bat, not 20, so her hands meet it, and faces its way.
+- **On the bat as each game draws it** (agent-default), not where the other game last said, or online her hands would trail it. She's in front of its wings in both games.
+- **Lifted more than 12 px by the floor,** she's in her own pose: the bat is beside her, not over her.
+- Co-op's and Ultimate's PSP Marias. Saturn Maria has no owl, and she, Richter and Alucard are carried as before.

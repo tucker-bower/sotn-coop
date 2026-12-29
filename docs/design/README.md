@@ -44,7 +44,7 @@ Designs for bigger work, each with its options, decisions and acceptance criteri
 | `M8-maria-and-richter.md` | Playable Maria and Richter. Done. |
 | `M8b-character-balance.md` | Their balance and ability mapping. Done. |
 | `M9-android.md` | Android. Done. |
-| `bat-carry.md` | Hanging onto Bat Alucard (#43). Proposed. |
+| `bat-carry.md` | Hanging onto Bat Alucard (#43); Maria hangs by her hands (D250). Built. |
 | `character-mods.md` | Other mods' Richter and Maria next to ours: SOTN Ultimate's, as Ultimate Maria and Richter. |
 | `launcher-overhaul.md` | The launcher's flow and look: the game's own menu, discs and mods, difficulty, one folder, updates (#227). Approved; being built. |
 | `partner-weapon-effects.md` | The partner's weapon specials on your screen (#166). Proposed. |
