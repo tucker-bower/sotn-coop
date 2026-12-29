@@ -133,7 +133,7 @@ EVERYDAY = {
     "castle_solo_play", "exactly_once_partition", "gold_pooled", "map_shared", "red_door_guest_copy_in_place",
     "relic_shared", "save_room_real", "widescreen_red_door_comes_back",
     # traversal
-    "bat_carry_rider_hangs_in_the_bats_game", "bat_carry_through_a_door_still_a_bat",
+    "bat_carry_maria_hangs_by_her_hands", "bat_carry_rider_hangs_in_the_bats_game", "bat_carry_through_a_door_still_a_bat",
     "inverted_teleport_into", "loader_in_game", "teleport_partner_busy", "walk_entrance_rooms",
     # network
     "launcher_link_errors", "link_backlog", "link_connect", "link_layout", "link_malformed", "link_portmap", "link_tls",

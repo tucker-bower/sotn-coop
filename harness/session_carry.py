@@ -1,12 +1,13 @@
 """Hanging onto Bat Alucard (design/bat-carry.md): a castle rule, in two real games."""
 
-from link.mailbox import BUSY, CHAR_MARIA, CHAR_RICHTER, FLIP_BAT, FLIP_CARRIED, RULE_BAT_CARRY
+from link.mailbox import BUSY, CHAR_MARIA, CHAR_RICHTER, CHAR_ULT_MARIA, FLIP_BAT, FLIP_CARRIED, RULE_BAT_CARRY
 from module import symbols
 from session import session_scenario
 from session_m15 import load_characters
 from session_progress import arrive
 from session_rules import rules
 from session_shared import HALL, into_hall
+from session_ultimate import ULT
 
 SOUL_OF_BAT = 0x80097964  # g_Status.relics[0]
 ACTIVE = 3
@@ -27,7 +28,7 @@ def bat(run, g):
     """g turns into a bat and rises off the floor. Both have the relic, as in a real castle: one
     only g has is sent to the partner as a find (#356), mid-test."""
     for each in run.s.games:
-        each.write(SOUL_OF_BAT, ACTIVE, "<B")
+        each.write(SOUL_OF_BAT + each.status_shift(), ACTIVE, "<B")
     run.step(5)
     pads = lambda pad: (pad, "") if g is run.s.a else ("", pad)
     run.step(4, p1=pads("r1"))
@@ -122,7 +123,7 @@ def body(g, field, fmt="<h"):
 
 def both_have_the_bat(run):
     """As in a real castle: a relic found by one is given to both (progress.c)."""
-    run.s.b.write(SOUL_OF_BAT, ACTIVE, "<B")
+    run.s.b.write(SOUL_OF_BAT + run.s.b.status_shift(), ACTIVE, "<B")
 
 
 @session_scenario(characters=(0, CHAR_RICHTER))
@@ -170,8 +171,7 @@ def hangs(g):
     return g.read(at, "<H"), g.read(at + 2, "<H")
 
 
-@session_scenario(characters=(0, CHAR_MARIA))
-def bat_carry_maria_hangs_by_her_hands(run):
+def maria_hangs(run):
     """Both games draw a carried Maria hanging from the bat, facing its way. Only the drawing
     changes: once she drops off, she's drawn as before, and her high jump still has its owl."""
     a, b = run.s.a, run.s.b
@@ -195,6 +195,18 @@ def bat_carry_maria_hangs_by_her_hands(run):
     run.step(20)
     run.expect((hangs(a)[1], hangs(b)[0]) == (ha, hb), "drawn as before in both games", a=hangs(a), b=hangs(b))
     run.expect([b.read(OWL_SHEETS + 4 * i, "<I") for i in range(5)] == sheets, "her high jump has its owl")
+
+
+@session_scenario(characters=(0, CHAR_MARIA))
+def bat_carry_maria_hangs_by_her_hands(run):
+    """Co-op's Maria."""
+    maria_hangs(run)
+
+
+@session_scenario(discs=ULT, characters=(0, CHAR_ULT_MARIA), full=True)
+def bat_carry_ultimate_maria_hangs(run):
+    """SOTN Ultimate's PSP Maria, on its disc: the same art and frames, in her own program."""
+    maria_hangs(run)
 
 
 @session_scenario(characters=(0, CHAR_MARIA))
