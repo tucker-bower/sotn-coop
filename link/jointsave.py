@@ -141,6 +141,8 @@ class JointSave:
         self.room = None  # 3+ players (M17): harness.session.RoomProxy; then each partner by player number
         self.pid = None   # this player's lasting id: their slot follows it
         self._out = {}    # player 0: frames each partner has been heard but out of play
+        self._sids = {}   # player 0: each partner's run of the app, to start afresh with a new one
+        self._wiped = False    # everyone's dead and the reload was sent (or it's another player's to send)
         self._loading = set()  # player 0: partners sent a load, until they're seen playing or leave (#407)
 
     def _write(self, blobs):
@@ -399,6 +401,7 @@ class JointSave:
             return
         yours = slots.get(info.get("pid")) or mine
         self._loading.add(n)
+        self._sids[n] = info.get("sid")
         if self.shared_level:
             yours, mine = both_slots([yours, mine])
         b64 = lambda b: base64.b64encode(b).decode("ascii")
@@ -410,6 +413,10 @@ class JointSave:
         linked = {n for n, p in players.items() if m.partner_age(p["slot"]) < LINKED_FRAMES}
         if self.rank == 0 and self.path is not None and self.path.exists():  # a player dropped in, or came back: their load
             for n, p in players.items():
+                if self._sids.get(n) != p.get("sid"):  # they're back, or it's someone else: not the last one's load
+                    self._sids[n] = p.get("sid")
+                    self._loading.discard(n)
+                    self._out[n] = 0
                 age, flags = m.partner_age(p["slot"]), m.partner_presence(p["slot"]).flags
                 # A load in progress is out of play too, and takes longer than RESEND_LOAD_FRAMES:
                 # sent again then, it started over, forever (#407). One load until they play or leave.
@@ -475,12 +482,24 @@ class JointSave:
                 self.pending = None
         self._both_dead_room(m, players, linked)
 
+    def _leads(self, linked):
+        """Whether this player reloads the castle for everyone: the host, or once they've left, the
+        first of those still here (nobody did, and the last two stayed on a black screen: report
+        20261229-210624)."""
+        if self.rank == 0:
+            return True
+        me = self.room.me()
+        return me is not None and all(me < n for n in linked)
+
     def _both_dead_room(self, m, players, linked):
         """Everyone dead (or this player alone and dead): the castle's last save, for all."""
         dead = bool(m.self_presence().flags & DEAD)
         everyone = dead and all(m.partner_presence(players[n]["slot"]).flags & DEAD for n in linked)
         self.dead_frames = self.dead_frames + 1 if everyone else 0
-        if self.dead_frames == BOTH_DEAD_FRAMES and self.rank == 0:
+        if not everyone:
+            self._wiped = False
+        if self.dead_frames >= BOTH_DEAD_FRAMES and not self._wiped and self._leads(linked):
+            self._wiped = True
             if (self.saves or self.resumed) and self.path and self.path.exists():
                 self.resume()
             elif linked:

@@ -20,8 +20,8 @@ import collections
 import os
 from collections import OrderedDict
 
-WIRE_VERSION = 15
-_HEADER = struct.Struct("<4sII")  # tag, sequence number, the sender's frame
+WIRE_VERSION = 16
+_HEADER = struct.Struct("<4sIII")  # tag, sequence number, the sender's frame, the link's session (D251)
 TAG_PRESENCE = b"PRES"  # payload: presence (0x2C), then _PRES_TAIL
 TAG_EVENTS = b"EVTS"    # payload: first seq (u32), then events
 TAG_ACK = b"ACK "       # payload: highest seq delivered in order (u32)
@@ -40,6 +40,12 @@ TAG_BYE = b"BYE "       # payload: the sender's HELO sid (JSON): it is leaving (
 TAG_HELLO = b"HELO"     # payload: JSON {"link": WIRE_VERSION, "patch": target CRC32 or null}, once a second
 TAG_FWD = b"FWD "       # payload: a player number (u8), then a whole datagram: to that player (sent to
                         # player 0) or from them (sent by player 0), for a pair with no link of its own (M17, D211)
+
+TAG_PATH = b"PATH"      # payload: the sender's sid (8 bytes), then 1 if it hears the receiver on this path (u8):
+                        # keeps a guest pair's direct path open and says it works (link/mesh.py, D251)
+TAG_ROOM = b"ROOM"      # payload: JSON from player 0: the receiver's seat and who else is in, or "full" (link/mesh.py)
+# These come before a session is agreed, or say who's there: taken whatever session they carry
+ANY_SESSION = (TAG_HELLO, TAG_BYE, TAG_FWD, TAG_PATH, TAG_ROOM)
 
 PRESENCE_SIZE = 0x2C
 # After the presence: the newest snapshot id decoded (u32), the sender's clock (ms, u32), the
@@ -170,6 +176,11 @@ class UdpTransport:
         self.loss_drops = 0
         self._rng = random.Random(1)
         self.on_forward = None  # M17: what to do with a TAG_FWD (link/mesh.py)
+        self.on_room = None     # ...and with a TAG_ROOM
+        # This run of both games' hosts (link/host.py session_of), on every datagram: what's left of an
+        # older one, or meant for it, is dropped instead of being taken for this one's (D251). 0: no HELO yet
+        self.session = 0
+        self.stale = 0          # datagrams dropped for that
 
     def accept_peer(self, addr):
         """A valid HELO came from addr: that's the partner (or the partner's new address, when
@@ -273,7 +284,12 @@ class UdpTransport:
         if self.peer is None or self.partitioned:
             return
         self.seq = (self.seq + 1) & 0xFFFFFFFF
-        pkt = _HEADER.pack(tag, self.seq, self.frame & 0xFFFFFFFF) + payload
+        self.send_raw(_HEADER.pack(tag, self.seq, self.frame & 0xFFFFFFFF, self.session) + payload, self.peer)
+
+    def send_raw(self, pkt, addr):
+        """A whole datagram to an address, through the tests' limits and simulated internet."""
+        if self.partitioned:
+            return
         if len(pkt) > self.max_packet_sent:
             self.max_packet_sent = len(pkt)
         if self.mtu and len(pkt) > self.mtu:
@@ -286,11 +302,11 @@ class UdpTransport:
         self.packets_sent += 1
         if self.sim:
             pkt = self.sim.stamp(pkt)
-        sock = self.sock6 if ":" in str(self.peer[0]) else self.sock
+        sock = self.sock6 if ":" in str(addr[0]) else self.sock
         if sock is None:  # an IPv6 address, and no IPv6 here
             return
         try:
-            sock.sendto(pkt, self.peer)
+            sock.sendto(pkt, addr)
         except OSError:  # partner not listening (yet, or any more): presence is best-effort
             pass
 
@@ -328,7 +344,7 @@ class UdpTransport:
                 continue
             if len(data) < _HEADER.size or self.partitioned:
                 continue
-            tag, seq, frame = _HEADER.unpack_from(data)
+            tag, seq, frame, session = _HEADER.unpack_from(data)
             body = data[_HEADER.size:]
             addr = (str(addr[0]), int(addr[1]))
             if self.learn_peer and addr != self.peer and tag != TAG_HELLO:
@@ -337,8 +353,15 @@ class UdpTransport:
                 if self.on_forward is not None and len(body) > _HEADER.size:
                     self.on_forward(body[0], body[1:])
                 continue
+            if session != self.session and tag not in ANY_SESSION:
+                self.stale += 1
+                continue
             self.bytes_received += len(data) + 28
             self.last_rx_time = self.clock()
+            if tag == TAG_ROOM:
+                if self.on_room is not None:
+                    self.on_room(body)
+                continue
             if tag == TAG_SNPC:
                 snap = self._snapshot_chunk(frame, body)
                 if snap is not None:

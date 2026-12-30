@@ -147,6 +147,45 @@ def red_door_guest_copy_in_place(run):
     run.expect(left(da) and left(db) == left(da), "B's left door is where A's is", a=da, b=db)
 
 
+NO1, NO1_TALL = 0x01, 13 * 8  # the Outer Wall's tall room; its lift's red door leads to the warp room
+WRP = 0x0E
+
+
+@session_scenario()
+def red_door_guest_walks_out(run):
+    """Reports 20261229-194041 and -223954: the Outer Wall's red door over the lift walked two guests
+    left off the screen, into the warp room with the Outer Wall's tiles. Their door was made from the
+    room's authority's copy, which lost the mark of a door that leads out (isBackgroundDoor): it never
+    let the room's edge in, and they missed the corridor that loads the next stage's graphics. B gets
+    its door from A's game, walks through it, and passes the corridor (the room at (60,17))."""
+    a, b = run.s.a, run.s.b
+    arrive(run, a, NO1, NO1_TALL, 330, 648)
+    run.step(60)
+    arrive(run, b, NO1, NO1_TALL, 464, 600)  # by the far wall: too far for its own layout to make the door
+    run.step(60)
+    mark = [b.read(b.entity(s) + 0x88, "<h") for s, _, y in red_doors(b) if 600 < y < 700]
+    run.expect(b.mailbox("self_presence").role == 2 and mark, "B is the guest, with a copy of A's door", mark=mark,
+               presence=str(b.mailbox("self_presence")))
+    for _ in range(300):  # left past the ledge above, up, then across to the door's ledge
+        q = b.mailbox("self_presence")
+        if q.x < 336:
+            break
+        up = q.y > 625 and q.x < 404
+        b.write("g_Entities", -0x30000 if up else 0, "<i", 0xC)  # velocityY: no fall, or a climb
+        run.step(1, ("", "" if up else "left"))
+    run.step(60)
+    seen = set()
+    for _ in range(600):
+        run.step(1, ("", "left"))
+        p = b.mailbox("self_presence")
+        seen.add((p.stage, p.room_left, p.room_top))
+        if p.stage == WRP and p.flags & IN_PLAY and not p.flags & BUSY:
+            break
+    run.expect((NO1, 60, 17) in seen, "B went through the loading corridor", rooms=sorted(seen),
+               mark=mark, presence=str(p))
+    run.expect(p.stage == WRP, "and came out in the warp room", presence=str(p))
+
+
 @session_scenario()
 def exactly_once_partition(run):
     """M2 criterion 7: the network drops everything for 10 s while A picks up two things; once

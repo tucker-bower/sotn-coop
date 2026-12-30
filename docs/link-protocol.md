@@ -1,4 +1,4 @@
-# The co-op link protocol (wire version 15, mailbox version 18)
+# The co-op link protocol (wire version 16, mailbox version 18)
 
 This is everything a **host** needs, so another one can be written without reading our Python: an Android host in Kotlin or C++, or a C++ host inside an emulator.
 - **The reference implementation:** `link/host.py`, `link/transport.py` and `link/mailbox.py`.
@@ -32,7 +32,12 @@ This is everything a **host** needs, so another one can be written without readi
 Commands (`cmd`) and saves (`saveOut`/`saveIn`) are written by the **launcher**, not by the link: joint saves, loading a save, and arriving somewhere.
 
 ## Datagrams
-Every datagram starts with a 12-byte header: `tag` (4 ASCII bytes), `seq` (u32, a per-sender counter that goes up by one with each datagram) and `frame` (u32, the sender host's frame counter, step 0). The payload follows. No datagram is bigger than 1200 bytes.
+Every datagram starts with a 16-byte header: `tag` (4 ASCII bytes), `seq` (u32, a per-sender counter that goes up by one with each datagram), `frame` (u32, the sender host's frame counter, step 0) and `session` (u32: which run of each game this link is between).
+- **`session`** is `crc32` of the two `sid`s (`HELO`), sorted and joined, or 1 if that's 0. It's 0 until the partner's `HELO` is heard.
+- **A datagram with another session is dropped:** it's from a run that ended. `HELO`, `BYE `, `FWD `, `PATH` and `ROOM` are taken whatever they carry.
+- **A new `sid` in a `HELO`** starts a new session: answer with a `HELO` at once, and reset as under Restarts.
+
+ The payload follows. No datagram is bigger than 1200 bytes.
 
 | tag | payload | delivery |
 |---|---|---|
@@ -47,8 +52,10 @@ Every datagram starts with a 12-byte header: `tag` (4 ASCII bytes), `seq` (u32, 
 | `HITS` | the sender's player's attack hitboxes: N × 12-byte `CoopHit` (below), N ≤ 16 | Every frame while there are any, then one empty one. Best effort; keep the newest. The receiver writes them to `partnerHits` (M15). |
 | `INPT` | `u8` N (at most 64), then N × (`u16` the player's buttons, `u16` its HP after that frame, at most 0xFFFE), oldest first; the last is the header's frame | Every frame, after `PRES`, with the last 8 frames, so a lost one costs nothing. Best effort. Online, the receiver gives them to its game by frame for the partner body's rollback (`link/rollback.py`, `CoopRollIn` at 0x80800000): the body runs on them, and a hit (HP dropping) lands on it at that frame. Optional: without it the body runs on the presence's buttons. |
 | `SUGG` | `u32` a frame (the header's next), `u16` the buttons the player holds from that frame on | When the app reads buttons for the coming frame that the partner hasn't heard, and again whenever they change while it waits for that frame (Slippi's input suggestions). Only while the buttons are what moves the player (not in a menu or a scene). Best effort. The receiver's game guesses with them for frames whose `INPT` hasn't come; the real input always decides. Optional. |
-| `HELO` | UTF-8 JSON: `{"link": 15, "patch": <the co-op disc's CRC32 as an integer, or null>, "sid": <8 hex digits, random per host run>, "room": <16 hex digits, online only>, "rid": <8 hex digits, its id on the relay, online only: a room that seats it lists it in its \"full\" notices>, "clock": [clockMs, echoMs, holdMs], "rules": <the castle's rules as a JSON object (launcher/rules.py), online, from the hosting side only>, "mod": <the randomizer seed the disc was made from, in words, or absent/null for the plain co-op disc>}` | Once a second, from the first frame (also while the game boots, and four times a second in the lobby). `clock` measures the round trip as the presence tail does. Partners whose `mod` differ are refused, with both seeds named. `room` is `sha256("sotn-coop-token:" + room code without dashes)[:16]`: a host that has one ignores HELOs without it, and its own (same `sid`). |
+| `HELO` | UTF-8 JSON: `{"link": 16, "patch": <the co-op disc's CRC32 as an integer, or null>, "sid": <8 hex digits, random per host run>, "room": <16 hex digits, online only>, "clock": [clockMs, echoMs, holdMs], "rules": <the castle's rules as a JSON object (launcher/rules.py), online, from the hosting side only>, "mod": <the randomizer seed the disc was made from, in words, or absent/null for the plain co-op disc>}` | Once a second, from the first frame (also while the game boots, and four times a second in the lobby). `clock` measures the round trip as the presence tail does. Partners whose `mod` differ are refused, with both seeds named. `room` is `sha256("sotn-coop-token:" + room code without dashes)[:16]`: a host that has one ignores HELOs without it, and its own (same `sid`). |
 | `FWD ` | A player number (u8), then a whole datagram (header and payload) | 3+ players (M17, D211): a guest pair with no link of its own. A guest sends it to player 0 with the other guest's number; player 0 sends it on to that guest with the sender's number, and the guest takes the datagram as if it came on a link of their own (`link/mesh.py`). |
+| `PATH` | the sender's `sid` (8 bytes), then `u8` 1 if it has heard the other's `PATH` in the last 1.5 s | 3+ players: two guests opening a direct path. Each sends it to the other's addresses (from `ROOM`), then four times a second. A guest uses the path once it's heard and the other says so too; otherwise it goes through player 0 (`FWD `). |
+| `ROOM` | JSON: from player 0, who is in the room, each with its number, `sid` and addresses; or why a joiner can't come in | 3+ players: once a second, and at once when it changes. |
 
 **Reliable events:** exactly once, in order.
 - **Numbering:** each host numbers its events 1, 2, 3, …

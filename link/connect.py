@@ -38,9 +38,9 @@ STUN_SERVERS = (("stun.l.google.com", 19302), ("stun.cloudflare.com", 3478))
 STUN_WAIT_S = 1.5
 PUNCH_EVERY_S = 0.1
 REPUBLISH_S = 20.0
+STUN_AGAIN_S = 20.0  # while waiting: keeps the router's hole open, and hears when our address changed (D251)
 READ_RETRY_S, READ_RETRY_MAX_S = 2.0, 30.0   # reconnecting the relay's stream after an error, doubling
 RETRY_S = 5.0   # republishing while the relay is failing (ntfy.sh allows one request per 5 s)
-FULL_WAIT_S = 20.0  # "the room is full" for this long before a joiner gives up (#339)
 GAME_PORT = 47811  # the game's port when it's free (the launcher asks for it first), for the LAN broadcast
 BROADCAST_EVERY_S = 0.5
 log = logging.getLogger(__name__)
@@ -63,6 +63,30 @@ def room_token(code):
     """Sent in HELO: proves a packet comes from someone who knows the room code."""
     clean = re.sub(r"[\s\-_]", "", code.upper())
     return hashlib.sha256(f"sotn-coop-token:{clean}".encode()).hexdigest()[:16]
+
+
+def clean_cands(value, most=8):
+    """[(ip, port)] from another player's message: nothing in it is trusted."""
+    out = []
+    for c in value if isinstance(value, list) else ():
+        if (isinstance(c, (list, tuple)) and len(c) == 2 and isinstance(c[0], str) and len(c[0]) < 64
+                and type(c[1]) is int and 0 < c[1] < 65536):
+            out.append((c[0], c[1]))
+    return out[:most]
+
+
+def clean_predict(value):
+    ok = (isinstance(value, (list, tuple)) and len(value) == 3 and isinstance(value[0], str)
+          and all(type(v) is int for v in value[1:]) and 0 < value[1] < 65536 and 0 < value[2] <= PREDICT_STEP_MAX)
+    return tuple(value) if ok else None
+
+
+def predicted(predict):
+    """The next ports a symmetric router will give out: (public ip, last port, step)."""
+    if not predict:
+        return []
+    ip, last, step = predict
+    return [(ip, last + step * k) for k in range(1, PREDICT_PORTS + 1) if last + step * k < 65536]
 
 
 class NtfyRelay:
@@ -175,29 +199,30 @@ class Connector:
     """Run by the host every frame (tick) until the partner is found."""
 
     def __init__(self, transport, room, role, relay, hello, stun_servers=STUN_SERVERS,
-                 lan_ip=None, timeout=TIMEOUT_S, resolve=True, version=None, portmap=None, exclude=()):
+                 lan_ip=None, timeout=TIMEOUT_S, resolve=True, version=None, portmap=None, address=None,
+                 republish=REPUBLISH_S):
         """role: "host" or "join". hello: () -> the HELO payload to punch with. version: {"link":
         wire version, "app": the launcher's}, posted with the candidates, so that two different
-        versions are told so at once, instead of waiting for packets that can't be understood."""
+        versions are told so at once, instead of waiting for packets that can't be understood.
+        address: the host's (ip, port), typed instead of a code: no relay then, only punching there."""
         self.t, self.room, self.role, self.relay, self.hello = transport, room, role, relay, hello
-        self.topic = room_topic(room)
+        self.address = tuple(address) if address else None
+        self.topic = room_topic(room or "")
+        self.republish = republish
         self.lan_ip = lan_ip
         self.timeout = timeout
         self.version = version or {}
         self.state = "starting"
         self.reason = None
-        self.nonce = transport.clock()  # this attempt (the newest message of each side wins)
-        # M17 (3+ players): this side's id on the relay, and the other sides' ids to pass over
-        # (player 0's next seat skips the joiners it has seated: link/mesh.py)
-        self.id, self.exclude, self.their_id = os.urandom(4).hex(), exclude, None
-        self.linked = False  # its host heard the partner's HELO: whatever the relay says, it's in
-        self._full_first = None  # when the room was first said to be full (FULL_WAIT_S)
+        self.nonce = transport.clock()  # (read by versions before 1.5.17; now the relay's order says which is newest)
+        self.id = os.urandom(4).hex()  # this side's id on the relay
         self.mine, self.theirs = [], []
         self.their_nat = None
         self.nat = None
         self.predict = self.their_predict = None  # (public ip, last port, step): a symmetric router's next ports
         self._t0 = None
-        self._stun_sent = None
+        self._stun_sent = self._stun_first = None
+        self._known = []
         self._published = None
         self._punched = 0.0
         self._broadcast_at = None
@@ -210,15 +235,21 @@ class Connector:
         if portmap is None and not os.environ.get("COOP_NO_PORTMAP"):
             from .portmap import map_port
             portmap = lambda port: map_port(port, lan_ip=lan_ip)  # noqa: E731
-        if portmap is not None:
-            self._mapping = threading.Thread(target=lambda: setattr(self, "mapped", portmap(transport.port)),
-                                             daemon=True)
-            self._mapping.start()
+        self._portmap, self._mapped_at = portmap, None
+        self._map_port()
         self._resolved = None
         if resolve:
             threading.Thread(target=self._resolve_servers, daemon=True).start()
         else:
             self._resolved = self._servers
+
+    def _map_port(self):
+        if self._portmap is None:
+            return
+        self._mapped_at = self.t.clock()
+        self._mapping = threading.Thread(
+            target=lambda: setattr(self, "mapped", self._portmap(self.t.port) or self.mapped), daemon=True)
+        self._mapping.start()
 
     def _resolve_servers(self):
         out = []
@@ -230,7 +261,7 @@ class Connector:
         self._resolved = out
 
     def status(self):
-        left = None if self._t0 is None else max(0, int(self.timeout - (self.t.clock() - self._t0)))
+        left = None if self._t0 is None or self.timeout == float("inf") else max(0, int(self.timeout - (self.t.clock() - self._t0)))
         return {"state": self.state, "reason": self.reason, "nat": self.nat, "their_nat": self.their_nat,
                 "mapped": self.mapped,
                 "mine": self.mine, "theirs": self.theirs, "left_s": left,
@@ -252,122 +283,142 @@ class Connector:
         if self.t.peer is not None and self.t.peer_confirmed:
             log.info("connect %s: connected to %s after %.1f s", self.role, self.t.peer, now - self._t0)
             return self._done("connected")
-        # 1. candidates
-        if self._stun_sent is None and self._resolved is not None:
-            for server in self._resolved:
-                self.t.stun_request(server)
-            self._stun_sent = now
-        if self.state == "starting":
-            got = self.t.stun_results
-            done = self._stun_sent is not None and (len(got) >= len(self._resolved or ()) or now - self._stun_sent > STUN_WAIT_S)
-            if done or now - self._t0 > STUN_WAIT_S * 2:
-                public = sorted(set(got.values()))
-                self.nat = "none" if not public else ("symmetric" if len({p for _, p in public}) > 1 else "cone")
-                ports = sorted(p for _, p in public)
-                if self.nat == "symmetric" and len({ip for ip, _ in public}) == 1 and 0 < ports[-1] - ports[0] <= PREDICT_STEP_MAX:
-                    self.predict = (public[0][0], ports[-1], ports[-1] - ports[0])
-                ip = self.lan_ip or self.t.sock.getsockname()[0]
-                if ip in ("0.0.0.0", ""):  # listening everywhere: the address the LAN knows us by
-                    from .rendezvous import local_ip
-                    ip = local_ip()
-                lan = (ip, self.t.port)
-                self.mine = [list(lan)] + [list(p) for p in public if p != lan]
-                if getattr(self.t, "sock6", None) is not None:  # IPv6: no router to get through, only a firewall (issue 58)
-                    from .rendezvous import global_ip6
-                    ip6 = global_ip6()
-                    if ip6:
-                        self.mine.append([ip6, self.t.port])
-                # the LAN broadcast: everywhere on this network, and this /24's own broadcast address
-                # (some routers don't pass 255.255.255.255 between Wi-Fi and wired)
-                self._broadcasts = [("255.255.255.255", GAME_PORT), (ip.rsplit(".", 1)[0] + ".255", GAME_PORT)]
-                try:
-                    self.t.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                except OSError:
-                    self._broadcasts = []
-                self.state = "waiting"
-                log.info("connect %s: my addresses %s (router: %s); waiting for the partner on the relay",
-                         self.role, self.mine, self.nat)
-        # the router opened our port: that address first, and posted again
-        if self.mapped and self.state != "starting" and list(self.mapped) not in self.mine:
-            self.mine.insert(0, list(self.mapped))
-            self._published = None
-            log.info("connect %s: the router opened %s for us", self.role, self.mapped)
-        # 2. rendezvous
-        if self.state in ("waiting", "punching"):
-            every = RETRY_S if getattr(self.relay, "post_error", None) else REPUBLISH_S
-            if self._published is None or now - self._published > every:
-                msg = {"role": self.role, "nonce": self.nonce, "cands": self.mine,
-                       "nat": self.nat, "token": room_token(self.room), "ver": self.version, "id": self.id}
-                if self.predict:
-                    msg["predict"] = list(self.predict)
-                self.relay.publish(self.topic, msg)
-                self._published = now
-            other = "join" if self.role == "host" else "host"
-            polled = self.relay.poll(self.topic)
-            msgs = [m for m in polled
-                    if m.get("role") == other and m.get("token") == room_token(self.room)
-                    and m.get("id") not in self.exclude]
-            # (not a joiner the room just seated: its "full" is this joiner, still connecting)
-            full = [m for m in polled if self.role == "join" and m.get("role") == "full"
-                    and m.get("token") == room_token(self.room) and self.id not in (m.get("seated") or [])]
-            if full and self.state in ("waiting", "punching") and not self.linked:  # #332: newer than any open seat's message
-                said = max(full, key=lambda m: m.get("nonce", 0))
-                newer = not msgs or said.get("nonce", 0) > max(m.get("nonce", 0) for m in msgs)
-                # Not at the first one (#339): a seat can be freed by a player who just left, or by
-                # this joiner's own last try (seen in a 1.4.2 report: refused for 20 s while
-                # rejoining, and in ui_online under load). It's full only if it stays so.
-                if newer and self._full_first is None:
-                    self._full_first = now
-                if newer and now - self._full_first >= FULL_WAIT_S:
-                    self.reason = (f"The room is full ({said.get('players', '?')} of {said.get('max', '?')} players). "
-                                   "The host can raise Max players in the castle's settings.")
-                    self._done("failed")
-                    log.warning("connect join: the room is full: %s", said)
-                    return self.state
-            if msgs:
-                newest = max(msgs, key=lambda m: m.get("nonce", 0))
-                self.their_id = newest.get("id")
-                theirs = newest.get("ver") or {}  # none: a version from before 0.9.0
-                if self.version.get("link") is not None and theirs.get("link") != self.version["link"]:
-                    self._done("failed")
-                    log.warning("connect %s: partner's version %s, mine %s", self.role, theirs, self.version)
-                    self.reason = (f"Your partner has {'SOTN Co-op ' + theirs['app'] if theirs.get('app') else 'an older SOTN Co-op'}, "
-                                   f"and you have {self.version.get('app') or 'another version'}. Both of you need the "
-                                   "same version: whoever has the older one, install the newer one, then try again.")
-                    return self.state
-                cands = [tuple(c) for c in newest.get("cands", []) if len(c) == 2]
-                pred = newest.get("predict")
-                self.their_predict = tuple(pred) if isinstance(pred, list) and len(pred) == 3 else None
-                if cands != self.theirs:
-                    self.theirs, self.their_nat = cands, newest.get("nat")
-                    log.info("connect %s: partner's addresses %s (router: %s, version %s); punching",
-                             self.role, cands, self.their_nat, theirs.get("app"))
-                self.state = "punching"
-        # 3. punching
-        if self.state == "punching" and now - self._punched >= PUNCH_EVERY_S:
-            self._punched = now
-            for c in self.theirs + self._predicted():
-                self.t.probe(c, TAG_HELLO, self.hello())
-        # 4. the LAN broadcast (needs no relay)
-        if self._broadcasts and (self._broadcast_at is None or now - self._broadcast_at >= BROADCAST_EVERY_S):
-            self._broadcast_at = now
-            for c in self._broadcasts:
-                self.t.probe(c, TAG_HELLO, self.hello())
+        self._gather(now)
+        self._publish(now)  # first: a partner on another version learns it from this, whatever we read
+        self._read_relay(now)
+        if self.state == "failed":
+            return self.state
+        self._punch(now)
+        self._broadcast(now)
         if now - self._t0 > self.timeout:
             self.reason = self._why()
             self._done("failed")
             log.warning("connect %s: gave up (%s): %s", self.role, self.state, self.reason)
         return self.state
 
+    def _public(self):
+        return sorted(set(self.t.stun_results.values()))
+
+    def _gather(self, now):
+        """This side's addresses (candidates): the LAN's, the internet's (STUN), the router's (UPnP)."""
+        if self._resolved is not None and (self._stun_sent is None or now - self._stun_sent > STUN_AGAIN_S):
+            for server in self._resolved:
+                self.t.stun_request(server)
+            if self._stun_sent is None:
+                self._stun_first = now
+            self._stun_sent = now
+        if self.state == "starting":
+            got = self.t.stun_results
+            done = self._stun_sent is not None and (len(got) >= len(self._resolved or ()) or now - self._stun_first > STUN_WAIT_S)
+            if done or now - self._t0 > STUN_WAIT_S * 2:
+                self._candidates()
+                self.state = "waiting"
+                log.info("connect %s: my addresses %s (router: %s); waiting for the partner on the relay",
+                         self.role, self.mine, self.nat)
+        elif self._public() != self._known:  # STUN answered late, or our address changed: posted again
+            self._candidates()
+            self._published = None
+            log.info("connect %s: my addresses are now %s (router: %s)", self.role, self.mine, self.nat)
+        # the router opened our port: that address first, and posted again
+        if self.mapped and self.state != "starting" and list(self.mapped) not in self.mine:
+            self.mine.insert(0, list(self.mapped))
+            self._published = None
+            log.info("connect %s: the router opened %s for us", self.role, self.mapped)
+
+    def _candidates(self):
+        public = self._known = self._public()
+        self.nat = "none" if not public else ("symmetric" if len({p for _, p in public}) > 1 else "cone")
+        ports = sorted(p for _, p in public)
+        self.predict = None
+        if self.nat == "symmetric" and len({ip for ip, _ in public}) == 1 and 0 < ports[-1] - ports[0] <= PREDICT_STEP_MAX:
+            self.predict = (public[0][0], ports[-1], ports[-1] - ports[0])
+        ip = self.lan_ip or self.t.sock.getsockname()[0]
+        if ip in ("0.0.0.0", ""):  # listening everywhere: the address the LAN knows us by
+            from .rendezvous import local_ip
+            ip = local_ip()
+        lan = (ip, self.t.port)
+        self.mine = [list(lan)] + [list(p) for p in public if p != lan]
+        if getattr(self.t, "sock6", None) is not None:  # IPv6: no router to get through, only a firewall (issue 58)
+            from .rendezvous import global_ip6
+            ip6 = global_ip6()
+            if ip6:
+                self.mine.append([ip6, self.t.port])
+        # the LAN broadcast: everywhere on this network, and this /24's own broadcast address
+        # (some routers don't pass 255.255.255.255 between Wi-Fi and wired)
+        self._broadcasts = [] if self.address else [("255.255.255.255", GAME_PORT), (ip.rsplit(".", 1)[0] + ".255", GAME_PORT)]
+        try:
+            self.t.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        except OSError:
+            self._broadcasts = []
+
+    def _publish(self, now):
+        if self.state not in ("waiting", "punching") or self.address:
+            return
+        every = RETRY_S if getattr(self.relay, "post_error", None) else self.republish
+        if self._published is None or now - self._published > every:
+            msg = {"role": self.role, "nonce": self.nonce, "cands": self.mine,
+                   "nat": self.nat, "token": room_token(self.room), "ver": self.version, "id": self.id}
+            if self.predict:
+                msg["predict"] = list(self.predict)
+            self.relay.publish(self.topic, msg)
+            self._published = now
+
+    def _posted(self, role):
+        """The other side's messages for this room, oldest first (the relay's order)."""
+        token = room_token(self.room)
+        return [m for m in self.relay.poll(self.topic)
+                if isinstance(m, dict) and m.get("role") == role and m.get("token") == token]
+
+    def _read_relay(self, now):
+        if self.state not in ("waiting", "punching"):
+            return
+        if self.address:
+            self.theirs, self.state = [self.address], "punching"
+            return
+        msgs = self._posted("join" if self.role == "host" else "host")
+        if not msgs:
+            return
+        # The last one posted. (Until 1.5.17 it was the highest "nonce", which is how long that PC has
+        # been on: someone who had given up, on a PC on for longer, kept everyone after them out.)
+        newest = msgs[-1]
+        theirs = newest.get("ver") or {}  # none: a version from before 0.9.0
+        if self.version.get("link") is not None and theirs.get("link") != self.version["link"]:
+            self._done("failed")
+            log.warning("connect %s: partner's version %s, mine %s", self.role, theirs, self.version)
+            self.reason = (f"Your partner has {'SOTN Co-op ' + str(theirs['app']) if theirs.get('app') else 'an older SOTN Co-op'}, "
+                           f"and you have {self.version.get('app') or 'another version'}. Both of you need the "
+                           "same version: whoever has the older one, install the newer one, then try again.")
+            return
+        cands, pred = clean_cands(newest.get("cands")), clean_predict(newest.get("predict"))
+        self.their_predict = pred
+        if cands != self.theirs:
+            self.theirs, self.their_nat = cands, newest.get("nat")
+            log.info("connect %s: partner's addresses %s (router: %s, version %s); punching",
+                     self.role, cands, self.their_nat, theirs.get("app"))
+        self.state = "punching"
+
+    def _punch(self, now):
+        if self.state == "punching" and now - self._punched >= PUNCH_EVERY_S:
+            self._punched = now
+            for c in self.theirs + self._predicted():
+                self.t.probe(c, TAG_HELLO, self.hello())
+
+    def _broadcast(self, now):
+        """The LAN broadcast (needs no relay)."""
+        if self._broadcasts and (self._broadcast_at is None or now - self._broadcast_at >= BROADCAST_EVERY_S):
+            self._broadcast_at = now
+            for c in self._broadcasts:
+                self.t.probe(c, TAG_HELLO, self.hello())
+
     def _predicted(self):
         """Where a symmetric partner's router will put its next ports: punching there opens our
         own router to them, so its first packet from a new port gets in."""
-        if not self.their_predict or self.nat == "symmetric":
-            return []
-        ip, last, step = self.their_predict
-        return [(ip, last + step * k) for k in range(1, PREDICT_PORTS + 1) if last + step * k < 65536]
+        return [] if self.nat == "symmetric" else predicted(self.their_predict)
 
     def _why(self):
+        if self.address:
+            return (f"No answer from {self.address[0]}:{self.address[1]}. Check the address, that your partner is "
+                    f"hosting, and that UDP port {self.address[1]} is forwarded to their device.")
         if not self.theirs and getattr(self.relay, "error", None):
             cause = getattr(self.relay, "why", None)
             return ("Couldn't reach the room-code server (ntfy.sh)"
@@ -385,3 +436,60 @@ class Connector:
         return ("Both games found each other but no packets got through: a firewall or router may be "
                 "blocking the game. Allow SOTN Co-op through Windows Firewall when asked. "
                 f"{FIXES} (Help ▸ Online troubleshooting.)")
+
+
+HOST_REPUBLISH_S = 300.0  # a joiner reads the topic's last 10 minutes (NtfyRelay); ntfy.sh allows 250 a day (#423)
+KNOCK_S = 60.0            # a joiner posts again every 20 s while it tries: this long after its last, it's gone
+REMAP_S = 3600.0          # the router's port lease (link/portmap.py LEASE_S) is renewed at half its time
+
+
+class Door(Connector):
+    """The host's side for a whole session (D251): it's never "connected" and never gives up. It keeps
+    this game's addresses fresh on the relay and punches towards everyone who posts there, all at once,
+    until they're seated (seated(id) -> bool). Who comes in is link/mesh.py's Room's to say."""
+
+    def __init__(self, transport, room, relay, hello, seated=lambda rid: False, **kw):
+        kw.setdefault("republish", HOST_REPUBLISH_S)
+        super().__init__(transport, room, "host", relay, hello, **kw)
+        self.timeout = float("inf")
+        self.seated = seated
+        self.knocks = {}   # joiner's id -> {"cands", "predict", "until"}
+        self.notice = None  # someone who can't come in, in words
+        self._read = 0
+
+    def status(self):
+        return {**super().status(), "left_s": None, "notice": self.notice}
+
+    def _read_relay(self, now):
+        if self.state != "waiting":
+            return
+        msgs = self._posted("join")
+        for m in msgs[self._read:]:
+            rid, ver = m.get("id"), m.get("ver") if isinstance(m.get("ver"), dict) else {}
+            if not isinstance(rid, str):
+                continue
+            if self.version.get("link") is not None and ver.get("link") != self.version["link"]:
+                # it reads our version in our own message, and says so to its player
+                self.notice = f"Someone with SOTN Co-op {ver.get('app') or '(an older version)'} tried to join."
+                log.warning("door: a joiner has version %s, ours is %s", ver, self.version)
+            elif rid not in self.knocks:
+                log.info("door: a joiner at %s (router: %s)", m.get("cands"), m.get("nat"))
+                if self._published is not None and now - self._published > RETRY_S:
+                    self._published = None  # our addresses again: ours may have been missed
+            self.knocks[rid] = {"cands": clean_cands(m.get("cands")), "predict": clean_predict(m.get("predict")),
+                                "until": now + KNOCK_S}
+        self._read = len(msgs)
+        for rid in [r for r, k in self.knocks.items() if now > k["until"]]:
+            del self.knocks[rid]
+
+    def _punch(self, now):
+        if now - self._punched < PUNCH_EVERY_S:
+            return
+        self._punched = now
+        if self._mapped_at is not None and now - self._mapped_at > REMAP_S:
+            self._map_port()
+        for rid, k in self.knocks.items():
+            if self.seated(rid):
+                continue
+            for c in k["cands"] + ([] if self.nat == "symmetric" else predicted(k["predict"])):
+                self.t.probe(c, TAG_HELLO, self.hello())

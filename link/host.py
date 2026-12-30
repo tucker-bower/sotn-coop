@@ -28,6 +28,29 @@ def _presence(payload):
     return p
 
 
+def session_of(a, b):
+    """The id of a link between two runs of a host (their sids): the same on both ends, never 0."""
+    return zlib.crc32("".join(sorted((str(a), str(b)))).encode()) or 1
+
+
+def refusal(mine, theirs):
+    """Why a partner with this HELO can't play with ours, in words, or None."""
+    if theirs.get("link") != mine["link"]:
+        return (f"Your partner's co-op version is different (link {theirs.get('link')}, "
+                f"yours {mine['link']}): both need the same version.")
+    if theirs.get("mod") != mine.get("mod"):
+        ours, other = mine.get("mod"), theirs.get("mod")
+        # (a game disc in words: launcher/library.py describe. Both must be on the same one)
+        return ("Your partner plays on another disc: " + other + ". Make the same one in Discs & mods, "
+                "or ask them to switch to Co-op (no mods)." if other and not ours else
+                "You play on " + ours + ", and your partner doesn't. Both need the same disc: switch to "
+                "Co-op (no mods) in Discs & mods, or give them yours." if ours and not other else
+                f"Your partner's disc is {other}, and yours is {ours}. Both need the same one (Discs & mods).")
+    if theirs.get("patch") and mine["patch"] and theirs["patch"] != mine["patch"]:
+        return "Your partner's co-op disc is a different version: both need the same."
+    return None
+
+
 class Host:
     def __init__(self, mailbox, transport, rank=0, patch_crc=None, playout=False):
         """rank: 0 or 1, distinct per game; breaks shared-room authority ties (design/M4).
@@ -76,9 +99,7 @@ class Host:
         self.blob = None  # a character's CharBlob for this game's 8MB RAM (launcher/characters.py)
         self.portraits = None
         self.rule_words = None  # the castle's rules, for the mailbox: None until a launcher sets them
-        # 3+ players (link/mesh.py): the HELO sids this link never takes as its partner, or the one
-        # it only takes (None: any)
-        self.refuse_sids, self.only_sid = set(), None
+        self.takes_address = False  # a room's door let in a partner who typed our ip:port (link/mesh.py)
 
     def set_player(self, character=None, options=None, blob=None):
         """This game's player: CHAR_* (the game switches at its next load) and OPT_* settings.
@@ -172,7 +193,6 @@ class Host:
         version = {"link": self.hello.get("link"), "app": kw.pop("app", None)}
         self.connector = Connector(self.transport, room, role, relay or default_relay(), self._hello_bytes,
                                    version=version, **kw)
-        self.hello["rid"] = self.connector.id  # its id on the relay: a room that seats it names it (#332)
         return True
 
     def connect_status(self):
@@ -264,6 +284,7 @@ class Host:
             "rx_age": age,
             "sent": self.sent,
             "received": self.received,
+            "bytes_sent": self.transport.bytes_sent,
         }
 
     def send_control(self, msg):
@@ -361,12 +382,11 @@ class Host:
             # ip:port (the fallback when room codes can't connect: design/M7b, M9), so only a host
             # takes one: a joiner with a room code would take any game on the network that answers
             # its LAN broadcast (an ip:port game in the same house; the harness's games, D100).
-            if theirs.get("room") is not None or not self.connector or self.connector.role != "host":
+            hosting = self.takes_address or (self.connector and self.connector.role == "host")
+            if theirs.get("room") is not None or not hosting:
                 return
         if theirs.get("sid") == self.hello["sid"]:
             return  # our own HELO, come back to us (a candidate that was this PC, or a LAN broadcast)
-        if theirs.get("sid") in self.refuse_sids or (self.only_sid and theirs.get("sid") != self.only_sid):
-            return  # 3+ players (link/mesh.py): another link's partner, or one already seated
         if (not self.hello.get("room") and theirs.get("room") and self.transport.peer
                 and addr is not None and tuple(addr) != tuple(self.transport.peer)):
             return  # joined by ip:port: another room's LAN broadcast (link/connect.py) isn't our partner
@@ -375,26 +395,14 @@ class Host:
             self.transport.clock_heard(*clock)
         if addr is not None and self.transport.learn_peer:
             self.transport.accept_peer(addr)
-        if self.partner_hello and theirs.get("sid") != self.partner_hello.get("sid"):
+        fresh = not self.partner_hello or theirs.get("sid") != self.partner_hello.get("sid")
+        if self.partner_hello and fresh:
             self._partner_restarted()
         self.partner_hello = theirs
-        if self.connector:  # linked: a "room is full" on the relay is about someone else (#332)
-            self.connector.linked = True
-        if theirs.get("link") != self.hello["link"]:
-            self.mismatch = (f"Your partner's co-op version is different (link {theirs.get('link')}, "
-                             f"yours {self.hello['link']}): both need the same version.")
-        elif theirs.get("mod") != self.hello.get("mod"):
-            mine, other = self.hello.get("mod"), theirs.get("mod")
-            # (a game disc in words: launcher/library.py describe. Both must be on the same one)
-            self.mismatch = ("Your partner plays on another disc: " + other + ". Make the same one in Discs & mods, "
-                             "or ask them to switch to Co-op (no mods)." if other and not mine else
-                             "You play on " + mine + ", and your partner doesn't. Both need the same disc: switch to "
-                             "Co-op (no mods) in Discs & mods, or give them yours." if mine and not other else
-                             f"Your partner's disc is {other}, and yours is {mine}. Both need the same one (Discs & mods).")
-        elif theirs.get("patch") and self.hello["patch"] and theirs["patch"] != self.hello["patch"]:
-            self.mismatch = "Your partner's co-op disc is a different version: both need the same."
-        else:
-            self.mismatch = None
+        self.mismatch = refusal(self.hello, theirs)
+        if fresh:  # a new run of its host: its own session, and it must know ours before it takes our state
+            self.transport.session = session_of(self.hello["sid"], theirs.get("sid"))
+            self.transport.send(TAG_HELLO, self._hello_bytes())
 
     def _hello_bytes(self):
         """HELO, with the clock stamps that measure the round trip before the games run."""

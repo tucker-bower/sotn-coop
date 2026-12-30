@@ -252,6 +252,161 @@ def online_room_three_players_drop_in(run):
                    ages=ages, frames=i)
 
 
+def _hear_each_other(sessions, numbers):
+    """Every game hears every other one, each in its own slot."""
+    from link.mesh import slot
+    return all(s.local.mailbox("partner_age", k=slot(n, m)) < 30
+               for n, s in zip(numbers, sessions) for m in numbers if m != n)
+
+
+@session_scenario()
+def online_room_four_players_come_and_go(run):
+    """#523 (kags's four-player evening): players join one after another while the others play, one
+    of them drops out and joins again, and everyone sees everyone each time. Then the host leaves,
+    the rest play on, and when they all die the castle's last save loads for them (they stayed on a
+    black screen: only the host started the reload, report 20261229-210624)."""
+    import os
+    import time
+    from link.connect import FileRelay
+    os.environ["COOP_NO_PORTMAP"] = "1"
+    tmp = Path(tempfile.mkdtemp(prefix="coop-four-"))
+    kw = dict(relay=FileRelay(tempfile.mkdtemp(prefix="coop-relay-")), stun_servers=(), resolve=False)
+    room = make_room_code()
+    opened = []
+
+    def player(n):
+        s = OnlineSession(COOP_DISC, start="entrance", rank=min(n, 1), session_file=tmp / f"p{n}.coop",
+                          bind_host="127.0.0.1", character=(0, 1, 0, 1)[n]).__enter__()
+        opened.append(s)
+        s.start_room(room, n == 0, pid=f"player-{n}", **kw)
+        return s
+
+    def step(k=1, pads=None):
+        for i in range(k):
+            for j, s in enumerate(here):
+                s.step(1, pads[j](s.local.snapshot(), i) if pads else "")
+
+    def until(cond, most):
+        for i in range(most):
+            step()
+            if i % 5 == 4 and cond():
+                return i + 1
+        return None
+
+    try:
+        here = [player(0)]
+        for n in (1, 2, 3):  # each a while after the last, mid-game
+            step(90)
+            here.append(player(n))
+            took = until(lambda: _hear_each_other(here, range(len(here))), 1200)
+            run.expect(took, f"player {n + 1} joins mid-game: everyone sees everyone", frames=took,
+                       rooms=[s.room_status(False)["players"] for s in here])
+        gone = here.pop(2)  # their app closes, and they join again from a new run of it
+        gone.__exit__(None, None, None)
+        opened.remove(gone)
+        step(120)
+        run.expect(_hear_each_other(here, (0, 1, 3)), "one drops out: the other three still see each other")
+        here.insert(2, player(2))
+        took = until(lambda: _hear_each_other(here, range(4)), 1200)
+        run.expect(took, "they join again: everyone sees everyone", frames=took,
+                   rooms=[s.room_status(False)["players"] for s in here])
+        step(300)  # their load into the castle
+        out = lambda: [sum(p["bytes_sent"] for p in s.room_status(False)["partners"].values()) for s in here]
+        sent, t = out(), time.time()
+        step(240)
+        rate = [round((b - a) / 4 / 1000) for a, b in zip(sent, out())]
+        run.expect(_hear_each_other(here, range(4)) and max(rate) < 200, "and still do, with no backlog resent (KB/s)",
+                   rate=rate, fps=round(240 / (time.time() - t)))
+
+        here[0].joint.request(0)
+        took = until(lambda: all(s.joint.saves for s in here), 1500)
+        run.expect(took, "the host saves: a joint save in all four", saves=[s.joint.saves for s in here])
+        host = here.pop(0)
+        host.__exit__(None, None, None)
+        opened.remove(host)
+        step(420)
+        run.expect(_hear_each_other(here, (1, 2, 3)), "the host leaves: the other three still see each other")
+        from link.mailbox import RULE_NO_REVIVE
+        for s in here:
+            s.local.host("set_rules", (RULE_NO_REVIVE, 0, 0, 0, 0))
+            s.local.write("g_Status", 1, "<i", 0x23C)  # 1 HP: the entrance's zombies finish them
+        walks = [walker("left", attack_every=0) for _ in here]
+        dead = lambda: all(s.local.mailbox("self_presence").flags & DEAD for s in here)
+        for i in range(4000):
+            for j, s in enumerate(here):
+                s.step(1, walks[j](s.local.snapshot(), i))
+            if dead():
+                break
+        run.expect(dead(), "all three died", frames=i)
+        step(60)
+        playing = lambda: all(s.local.mailbox("self_presence").flags & IN_PLAY and
+                              not s.local.mailbox("self_presence").flags & (BUSY | DEAD) for s in here)
+        took = until(playing, 3600)
+        run.expect(took, "the castle's last save loads for all three", frames=took,
+                   flags=[s.local.mailbox("self_presence").flags for s in here])
+        step(120)
+        run.expect(playing() and _hear_each_other(here, (1, 2, 3)), "and they play on together")
+    finally:
+        for s in opened:
+            s.__exit__(None, None, None)
+
+
+@session_scenario(full=True)
+def online_four_players_on_a_bad_connection(run):
+    """M17 criteria 5 and 6: four games fight in one room for 20 s over the 0.13 playtest's internet
+    (60-120 ms, 0.5% loss in bursts, hitches). Every body stays fresh on every screen, nobody's
+    upload runs away (1.5.16's reached 340 KB/s after a rejoin), and the gold they find agrees."""
+    import os
+    import time
+    from link.connect import FileRelay
+    from link.mesh import slot
+    os.environ["COOP_NO_PORTMAP"] = "1"
+    kw = dict(relay=FileRelay(tempfile.mkdtemp(prefix="coop-relay-")), stun_servers=(), resolve=False)
+    room, games = make_room_code(), []
+    try:
+        for n in range(4):
+            s = OnlineSession(COOP_DISC, start="entrance", rank=min(n, 1), bind_host="127.0.0.1",
+                              character=(0, 1, 0, 1)[n]).__enter__()
+            games.append(s)
+            s.local.transport("set_netsim", "playtest", 7 + n)
+            s.start_room(room, n == 0, pid=f"player-{n}", **kw)
+        for i in range(1800):
+            for s in games:
+                s.step(1)
+            if i % 5 == 4 and _hear_each_other(games, range(4)):
+                break
+        run.expect(_hear_each_other(games, range(4)), "all four see each other", frames=i)
+        walks = [walker("left", attack_every=40) for _ in games]
+        out = lambda: [sum(p["bytes_sent"] for p in s.room_status(False)["partners"].values()) for s in games]
+        ages, sent, t = [], out(), time.time()
+        for i in range(1200):
+            for j, s in enumerate(games):
+                s.step(1, walks[j](s.local.snapshot(), i))
+                s.local.write("g_Status", 80, "<i", 0x23C)  # nobody dies
+            if i >= 300:
+                ages += [s.local.mailbox("partner_age", k=slot(n, m)) for n, s in enumerate(games)
+                         for m in range(4) if m != n]
+        fps = 1200 / (time.time() - t)
+        links = [p for s in games for p in s.room_status(False)["partners"].values()]
+        ages.sort()
+        # two players on this internet: 99% within 8 frames, 11 at worst (measured 2026-12-30)
+        run.expect(ages[len(ages) * 99 // 100] <= 10 and ages[-1] < 20, "every body stays fresh on every screen",
+                   p99=ages[len(ages) * 99 // 100], worst=ages[-1], fps=round(fps))
+        rate = [round((b - a) / 20 / 1000) for a, b in zip(sent, out())]
+        # whoever runs the room's enemies streams them to all three: 217 (72 each), the others 80
+        run.expect(max(rate) < 280, "each game's upload stays small (KB/s, all partners)", rate=rate,
+                   rtt=sorted({round(p["rtt_ms"]) for p in links if p.get("rtt_ms")}))
+        games[2].local.write("g_Status", status(games[2].local)["gold"] + 500, "<i", 0x28C)
+        for i in range(120):
+            for s in games:
+                s.step(1)
+        gold = [status(s.local)["gold"] for s in games]
+        run.expect(len(set(gold)) == 1, "gold agrees in all four", gold=gold)
+    finally:
+        for s in games:
+            s.__exit__(None, None, None)
+
+
 @session_scenario()
 def online_join_room_by_address(run):
     """#326: a host that hosts a room code (link/mesh.py Room, as the app always does) takes a

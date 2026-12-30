@@ -45,7 +45,7 @@ from paths import data_dir, load_settings, reports_dir
 
 log = logging.getLogger("launcher")
 
-VERSION = "1.5.16"  # the launcher's
+VERSION = "1.5.17"  # the launcher's
 REPORT_EMAIL = "sotncoop@gmail.com"
 SEND_URL = "https://api.resend.com/emails"
 SEND_FROM = "SOTN Co-op <onboarding@resend.dev>"
@@ -129,6 +129,22 @@ def snapshot(games, audio, run_frame=None):
     return taken
 
 
+def room_of(games):
+    """Online: who was in the room, how each was reached, and where each stood as this game saw it."""
+    try:
+        room = games[0].room_status(False)
+        if room is None or room["me"] is None:
+            return None
+        from link.mesh import slot
+        return {"me": room["me"], "players": room["players"], "relayed": room["relayed"], "gone": room["gone"],
+                "partners": {n: {"age": games[0].mailbox("partner_age", slot(room["me"], n)), "rtt_ms": p.get("rtt_ms"),
+                                 "loss_pct": p.get("loss_pct"), "restarts": p.get("restarts"),
+                                 "presence": str(games[0].mailbox("partner_presence", slot(room["me"], n)))}
+                             for n, p in room["partners"].items()}}
+    except Exception:  # noqa: BLE001 - a report should never fail to be written
+        return None
+
+
 class Journal:
     """A line per change, for the whole session: savestates reach back seconds, a softlock's
     cause can be many minutes older. Called from the status update, so it costs nothing extra."""
@@ -140,7 +156,9 @@ class Journal:
         self.events.append((round(time.monotonic() - self.t0, 1), frame, what, *detail))
 
     def note(self, frame, presences, link=None):
-        for who, p in zip("AB", presences):
+        for who, p in zip("ABCD", presences):
+            if p is None:  # nobody in that slot now
+                continue
             state = (p.stage, p.room_left, p.room_top, p.flags)
             if self.last.get(who) != state:
                 self.last[who] = state
@@ -457,6 +475,7 @@ def write(games, playthrough, window, rolling, inputs, frame_times, controllers,
                 "os": f"{platform.system()} {platform.release()}", "python": platform.python_version(),
                 "controllers": len(controllers), "castle": bool(playthrough),
                 "presences": [str(g.mailbox("self_presence")) for g in games],
+                "room": room_of(games),
                 "rolling_frames": [entry[0] for entry in rolling], "note": note, "audio": taken["audio"],
                 "last_hit": taken.get("last_hit"),
             }

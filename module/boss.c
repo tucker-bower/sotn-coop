@@ -20,7 +20,12 @@
 #define STAGE_SLOTS (TOTAL_ENTITY_COUNT - STAGE_ENTITY_START)
 #define AGGRO_PERIOD 180 // frames between re-rolls of a boss's target (about one attack)
 #define AGGRO_SWITCH 128     // out of 256: the chance to switch after an attack (50%)
-#define HP_MAX 0x7FFF
+// The most HP an enemy that can be hurt may have (#522). The game never hurts one with 0x7FFF, takes
+// nothing off one with 0x7FFE, and its homing spells and familiars pass over any with 0x7000 or more:
+// Galamoth (12000) at 320% and Dracula (10000) at 350% were untouchable. Past this, the enemy
+// has this much, and damage to it is cut to match (BossScaleDamage), so the fight is as long.
+#define HP_TOP 0x6FFF
+#define HP_CANT_DIE 0x7000 // in the game's own table: parts that can't die
 
 // Enemy definition indices of the bosses (assets/dra/us/enemydefs.yaml). Regular enemies
 // with a lot of HP (Discus Lord, Guardian...) aren't here; neither is the prologue's Dracula
@@ -184,11 +189,31 @@ static void UpdateHp(void) {
     for (i = 0; i < n; i++) {
         hp = s_BaseHp[i] * want / 100;
         // Parts with no health, or that can't die, stay so.
-        if (s_BaseHp[i] > 0 && s_BaseHp[i] < HP_MAX) {
-            defs[i].hitPoints = hp > HP_MAX ? HP_MAX : hp < 1 ? 1 : hp;
+        if (s_BaseHp[i] > 0 && s_BaseHp[i] < HP_CANT_DIE) {
+            defs[i].hitPoints = hp > HP_TOP ? HP_TOP : hp < 1 ? 1 : hp;
         }
     }
     s_HpPct = want;
+}
+
+// Damage about to be taken off an enemy (or, absorbed, given back), for one whose scaled HP doesn't
+// fit under HP_TOP: its share of what it would have. What rounding leaves goes on the next hit.
+s32 BossScaleDamage(Entity* enemy, s32 damage) {
+    static s32 left;
+    Entity* e = enemy->parent ? enemy->parent : enemy; // a boss's part: the one that holds its HP
+    s32 hp;
+
+    if (!s_HpRead || e->enemyId >= LEN(s_BaseHp) || s_BaseHp[e->enemyId] <= 0 || s_BaseHp[e->enemyId] >= HP_CANT_DIE) {
+        return damage;
+    }
+    hp = s_BaseHp[e->enemyId] * s_HpPct / 100;
+    if (hp <= HP_TOP) {
+        return damage;
+    }
+    left = left % hp + damage * HP_TOP;
+    damage = left / hp;
+    left %= hp;
+    return damage < 1 ? 1 : damage; // (0 is a miss)
 }
 
 // --- aggro (D47)

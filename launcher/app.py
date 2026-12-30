@@ -2784,6 +2784,10 @@ class Launcher:
             if c.get("relay_error") and c.get("state") == "waiting":
                 step = "Can't reach the room-code server\nLooking on this Wi-Fi"
             waiting += f"\n{step}: {c['left_s'] // 60}:{c['left_s'] % 60:02d} left"
+        elif st["me"] == 0:  # hosting: the door stays open as long as the castle is
+            waiting += ("\n" + c["notice"] if c.get("notice") else
+                        "\nCan't reach the room-code server\nLooking on this Wi-Fi" if c.get("relay_error") else
+                        "\nWaiting for your partner's game")
         return waiting, False
 
     def host_online(self, castle, fresh=False):
@@ -2909,7 +2913,7 @@ class Launcher:
                     s.start_room(target, False, pid=self.player_id(), app=VERSION)
                     waiting = f"Room\n{target}\nlooking for your partner…"
                 else:
-                    s.connect(target)
+                    s.start_room(None, False, pid=self.player_id(), app=VERSION, address=target)
                     waiting = f"{target[0]}:{target[1]}\nconnecting…"
                 try:
                     if self.lobby(1, lambda: self.partner_line(s, waiting), "Joining your partner") is None:

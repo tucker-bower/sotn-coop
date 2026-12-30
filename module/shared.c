@@ -165,6 +165,7 @@ static u8 s_HitHold[STAGE_SLOTS];      // frames a copy this game hit stays invi
 static u8 s_Cooldowns[sizeof(((Entity*)0)->unk6D)]; // a copy's per-attacker hit cooldowns, kept over a snapshot
 #define E_RED_DOOR 5 // the same entity id in every stage (src/st/*/*.h)
 #define RED_DOOR_DROP 0x1F // its setup's move down, from where the layout puts it
+#define RED_DOOR_WAY_OUT 0x10 // its param: it leads out through a loading corridor (isBackgroundDoor)
 #define TAKEN_FRAMES 120 // online: longer than a slow round trip plus the playout delay (M7b)
 static u32 s_AppliedSeq;
 
@@ -849,6 +850,11 @@ static void ApplySnapshot(void) {
                 // moved already. Twice moved, it stood 4 px off and never opened (#163).
                 e->posX.i.hi -= e->ext.redDoor.xOffset;
                 e->posY.i.hi -= RED_DOOR_DROP;
+                // ...and takes this bit out of its params: without it, the Outer Wall's door to the
+                // warp room walked a guest past the corridor that loads the next stage's graphics.
+                if (e->ext.redDoor.isBackgroundDoor) {
+                    e->params |= RED_DOOR_WAY_OUT;
+                }
             }
             e->step = 0;
             if (e->unk68) {

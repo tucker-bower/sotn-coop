@@ -28,6 +28,7 @@ class Internet:
     def __init__(self):
         self.sockets = {}   # (ip, port) -> VirtualSocket
         self.routers = {}   # public ip -> Router
+        self.clock = lambda: 0.0
         self._ips = itertools.count(1)
 
     def public_ip(self):
@@ -62,6 +63,16 @@ class Router:
         self.sent_to = collections.defaultdict(set)  # public port -> {(ip, port) sent to}
         self.forwards = {}   # public port -> private address (UPnP / port forwarding)
         self.dropped = 0
+        self.expire = None   # seconds a mapping lives with nothing sent through it (home routers: 30-120)
+        self.used = {}       # public port -> when something was last sent through it
+
+    def _expire(self):
+        """Forgets the mappings nothing has used for a while: the next packet out gets a new port."""
+        now = self.net.clock()
+        for key, port in list(self.out.items()):
+            if self.expire and now - self.used.get(port, now) > self.expire:
+                del self.out[key], self.back[port]
+                self.sent_to.pop(port, None)
 
     def private_ip(self):
         return f"{self.lan}.{next(self._hosts)}"
@@ -76,6 +87,7 @@ class Router:
             if dst in self.net.sockets:
                 self.net.sockets[dst].queue.append((data, src))
             return
+        self._expire()
         sym = self.kind in (SYMMETRIC, SYMMETRIC_RANDOM)
         key = (src, dst) if sym else src
         port = self.out.get(key)
@@ -89,9 +101,11 @@ class Router:
             if private == src:
                 port = p  # a forwarded port keeps its number on the way out (UPnP)
         self.sent_to[port].add(dst)
+        self.used[port] = self.net.clock()
         self.net.deliver((self.ip, port), dst, data)
 
     def inbound(self, src, dst, data):
+        self._expire()
         port = dst[1]
         if port in self.forwards:
             target = self.forwards[port]

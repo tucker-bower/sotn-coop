@@ -125,20 +125,21 @@ EVERYDAY = {
     "partner_body_alucard_and_saturn_maria", "partner_graphics_stay_in_their_bank_richter_and_maria",
     "relic_gates_maria", "relic_gates_richter", "relics_alucard", "richter_backflips_turn",
     "richter_left_hand_keeps_his_graphics", "saturn_maria_beasts",
-    "stage_palettes_maria", "ultimate_richter_in_the_castle",
+    "stage_palettes_maria", "ultimate_richter_in_the_castle", "maria_cardinal_wings_with_a_familiar",
     # bosses and cutscenes
     "boss_trio_authority_changes", "boss_trio_partner_locked_out", "online_boss_rush",
     "scene_skips_once_both_players_ask", "ui_online_boss_rush", "launcher_streamer", "map_shows_the_teleport_prompt",
     # progression
     "castle_solo_play", "exactly_once_partition", "gold_pooled", "map_shared", "red_door_guest_copy_in_place",
+    "red_door_guest_walks_out",
     "relic_shared", "save_room_real", "widescreen_red_door_comes_back",
     # traversal
     "bat_carry_maria_hangs_by_her_hands", "bat_carry_rider_hangs_in_the_bats_game", "bat_carry_through_a_door_still_a_bat",
     "inverted_teleport_into", "loader_in_game", "teleport_partner_busy", "walk_entrance_rooms",
     # network
-    "launcher_link_errors", "link_backlog", "link_connect", "link_layout", "link_malformed", "link_portmap", "link_tls",
+    "launcher_link_errors", "link_backlog", "link_connect", "link_layout", "link_malformed", "link_portmap", "link_room", "link_three", "link_tls",
     "pickup_icon_kept_after_menu", "shared_room_far_across_spawns_for_the_guest", "shared_room_far_apart_vertically_not_shared",
-    "link_spec_conformance", "online_both_dead_reload_alucard_and_richter", "online_connect_codes", "online_in_process", "online_partner_leaves",
+    "link_spec_conformance", "online_both_dead_reload_alucard_and_richter", "online_connect_codes", "online_room_four_players_come_and_go", "online_in_process", "online_partner_leaves",
     "online_version_mismatch", "ui_online", "netplay_partner_on_time_alucard_and_richter", "netplay_room_enemies_steady_on_lag",
     "netplay_partner_swings_on_time_richter_and_alucard", "partner_sounds_alucard_and_richter", "music_mute_no_clicks", "partner_eats_food_alucard_and_alucard", "level_up_freeze_lifts_alucard_and_alucard",
     "ultimate_richter_familiar_card_stays_off",
@@ -147,7 +148,7 @@ EVERYDAY = {
     "shared_room_cavern_parallax_alucard_and_alucard", "shared_room_ice_platform_ahead_alucard_and_richter",
     "partner_stopwatch_ends_when_partner_leaves_alucard_and_richter",
     # rules and pvp
-    "pvp_death", "pvp_off", "pvp_spawn_protection", "rules_reach_the_game",
+    "pvp_death", "pvp_off", "pvp_spawn_protection", "rules_huge_hp_galamoth", "rules_reach_the_game",
     # launcher and mods
     "launcher_castles", "launcher_crash_window", "launcher_library", "launcher_one_folder", "launcher_report",
     "launcher_rules", "launcher_screens_fit", "launcher_settings", "launcher_ship_lists", "launcher_shipped_cores", "launcher_ui", "launcher_optimized_python",

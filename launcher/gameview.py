@@ -577,8 +577,35 @@ class GameView:
         if not self.online:
             return scene_speed([g.mailbox("self_presence") for g in self.games], False)
         g = self.games[0]
-        partner = g.mailbox("partner_presence") if g.mailbox("partner_age") <= 30 else None
-        return online_scene_speed(g.mailbox("self_presence"), partner)
+        me = g.mailbox("self_presence")
+        partners = [g.mailbox("partner_presence", k) for k in self.partner_slots() if g.mailbox("partner_age", k) <= 30]
+        return min(online_scene_speed(me, p) for p in partners or [None])
+
+    def partner_slots(self):
+        """Online: the mailbox's partner slots someone of the room is in."""
+        room = self.room
+        if not room or room["me"] is None:
+            return [0]
+        from link.mesh import slot
+        return [slot(room["me"], n) for n in room["partners"]] or [0]
+
+    room = None        # 3+ players: the room's status, as of the last status_line
+    room_said = None   # the players in it, as last told
+
+    def room_news(self):
+        """3+ players: who came or went, for those who play on (alone again, partner_gone says it)."""
+        room = self.room
+        if not room or room["me"] is None:
+            return None
+        now, before = set(room["players"]) - {room["me"]}, self.room_said
+        self.room_said = now
+        if before is None or now == before or not now:
+            return None
+        n = len(now)
+        rest = f"{n} partner{'s' if n > 1 else ''} in the room"
+        if now - before:
+            return f"Player {max(now - before) + 1} is in. {rest}." if before else None
+        return f"Player {max(before - now) + 1} is out. {rest}."
 
     def keep_playing(self):
         """While a box is up: online, this game runs on with no buttons held, or the partner's game
@@ -911,9 +938,20 @@ class GameView:
             g = self.games[0]
             hst = g.host("status")
             self.mismatch = hst.get("mismatch")
-            age = g.mailbox("partner_age")
-            pa, pb = g.mailbox("self_presence"), g.mailbox("partner_presence")
-            together = age <= 30 and {pa.role, pb.role} == {ROLE_AUTHORITY, ROLE_GUEST}
+            self.room = g.room_status() if getattr(s, "room_on", False) else None
+            news = self.room_news()
+            if news:
+                self.say(news, 300)
+            pa = g.mailbox("self_presence")
+            slots = {k: (g.mailbox("partner_age", k), g.mailbox("partner_presence", k)) for k in self.partner_slots()}
+            age = min(a for a, _ in slots.values())
+            partners = [slots[k][1] if k in slots and slots[k][0] <= 30 else None for k in range(max(slots) + 1)]
+            together = any(p and {pa.role, p.role} == {ROLE_AUTHORITY, ROLE_GUEST} for p in partners)
+            if self.room and self.room["partners"]:  # the worst of the room's links
+                links = self.room["partners"].values()
+                hst = {**hst, **{q: max((p[q] for p in links if p.get(q) is not None), default=None) for q in ("rtt_ms", "loss_pct")}}
+                if age <= 30:  # someone's here: one who left or fell silent isn't "your partner left"
+                    hst.update(partner_left=False, rx_age=0)
             self.partner_state = ("crashed" if partner_crashed(self.s) else
                                   "left" if hst.get("partner_left") else
                                   "lost" if hst.get("partner_hello") and (hst.get("rx_age") or 0) > PARTNER_LOST_S
@@ -927,14 +965,13 @@ class GameView:
             else:
                 rtt, loss = hst.get("rtt_ms"), hst.get("loss_pct")
                 word = "" if rtt is None else (" (good)" if rtt < 150 else " (ok)" if rtt < 300 else " (laggy)")
-                room = g.room_status() if getattr(self.s, "room_on", False) else None
-                n = len(room["players"]) if room else 2
+                n = len(self.room["players"]) if self.room else 2
                 link = (f"{n - 1} partners connected" if n > 2 else "Partner connected") + \
                     f" · ping {rtt if rtt is not None else '?'} ms{word}"
                 if loss:
                     link += f" · {loss:.0f}% lost"
             return (f"{link}   ·   {'Together' if together else 'Apart'}   ·   F9: report a problem   ·   "
-                    f"Esc: pause   ·   {fps}"), (pa, pb) if age <= 30 else (pa,)
+                    f"Esc: pause   ·   {fps}"), (pa, *partners)
         pa, pb = s.a.mailbox("self_presence"), s.b.mailbox("self_presence")
         together = {pa.role, pb.role} == {ROLE_AUTHORITY, ROLE_GUEST}
         sim = f"   ·   simulated network: {self.netsim}" if self.netsim else ""
@@ -951,6 +988,8 @@ class GameView:
     def stuck_note(self, presences):
         """Says so if a player has stood still in a scene for a long time."""
         for i, p in enumerate(presences):
+            if p is None:
+                continue
             state = (p.stage, p.room_left, p.room_top, p.x, p.y)
             if not p.flags & (BUSY | CUTSCENE) or state != self.still.get(i, (None, 0))[0]:
                 self.still[i] = (state, self.frame)
@@ -1076,7 +1115,7 @@ class GameView:
                 self.journal.note(self.frame, pres_list, getattr(self, "partner_state", None))
                 status = self.stuck_note(pres_list) or status
                 if self.moments:
-                    for event, where in self.moments.check(pres_list):
+                    for event, where in self.moments.check([p for p in pres_list if p]):
                         self.moment(event, where)
                         self.say(f"Savestate: {event} {where}".strip(), 180)
             text = self.notice if self.frame < self.notice_until else status

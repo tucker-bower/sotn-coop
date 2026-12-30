@@ -1,5 +1,7 @@
 """M12 single-game tests (design/M12-coverage.md): playtest 2026-10-25 note 4, Maria's guardians."""
 
+import struct
+
 from link.mailbox import CHAR_ALUCARD, CHAR_MARIA
 from module import COOP_DISC
 from scenario import scenario
@@ -246,6 +248,54 @@ def familiar_graphics_richter(run):
     """Report 20261207-204045 (#454): a familiar card scrambled Richter's HUD: DRA draws it from the
     familiar's texture page (tpage 0x1B, his HUD set at 0x2C0,0x100)."""
     _familiar_graphics(run, CHAR_RICHTER, {"HUD set": MAR_HUD})
+
+
+def _cardinal(run, e, name):
+    """She throws her Cardinal: (its sprite entities seen, their frame table, the biggest frame's shot)."""
+    from coop_env import TOOLS
+    bank = e.read(0x8003C788, "<I") + 0x14 * 4  # g_api.o.spriteBanks
+    e.write(SUBWEAPON, AXE, "<i")
+    e.write(HEARTS, 50, "<i")
+    seen, tables = 0, set()
+    for k in range(70):
+        run.step(1, "up+square" if k < 2 else "")
+        raw = e.read_bytes("g_Entities", 0xBC * 64)
+        for s in range(4, 64):
+            eid, anim, frame = (struct.unpack_from("<H", raw, s * 0xBC + o)[0] for o in (0x26, 0x54, 0x56))
+            if anim == 0x8014 and frame and not 0xD0 <= eid < 0xE0:
+                seen += 1
+                tables.add(e.read(bank, "<I"))
+        if k == 25:
+            e.screenshot().save(TOOLS["out"] / run.name / f"{name}.png")
+    return seen, tables
+
+
+@scenario(start="entrance", disc=COOP_DISC)
+def maria_cardinal_wings_with_a_familiar(run):
+    """#510, report 20261229-202355: with the Bat Card on, her Cardinal's fire wings didn't show. The
+    familiars and the wings draw from the same sprite bank, and the familiar's frames took it. Hers
+    stay in with the Bat out, and the Bat draws as before; the same after a stage change."""
+    from scenarios_m8 import STATUS, RELIC_ON
+    e, mb = run.emu, mailbox(run)
+    start = e.save_state()
+    reload_as(run, mb, CHAR_MARIA)
+    run.step(120)
+    seen, hers = _cardinal(run, e, "alone")
+    run.expect(seen and len(hers) == 1, "without a familiar, the wings draw from her own frames", seen=seen)
+    e.load_state(start)
+    e.write(STATUS, RELIC_ON, "<B", BAT_CARD)
+    reload_as(run, mb, CHAR_MARIA)
+    for where in ("after_a_load", "after_changing_areas"):
+        if where != "after_a_load":
+            mb.command(CMD_ARRIVE, NO0, *LEFT_OF_MARIA)
+            wait(run, lambda: mb.self_presence().stage == NO0 and mb.self_presence().flags & IN_PLAY
+                 and not mb.self_presence().flags & BUSY, 1200, "she arrives in the Marble Gallery")
+        run.step(300)
+        fam = [s for s in range(4, 64) if 0xD0 <= e.read(e.entity(s), "<H", 0x26) < 0xE0]
+        run.expect(fam, f"{where}: the Bat is out")
+        seen, tables = _cardinal(run, e, where)
+        run.expect(seen and tables == hers, f"{where}: with the Bat out, the wings draw from her own frames",
+                   seen=seen, tables=sorted(map(hex, tables)), hers=sorted(map(hex, hers)))
 
 
 HEAD, HOLY_GLASSES = 0x80097C08, 0x22  # g_Status.equipment[2]; the Holy Glasses (us_3E79C.c's check)

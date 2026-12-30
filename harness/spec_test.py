@@ -7,13 +7,14 @@ writes a host from the document (Android, an emulator plugin), this is what it m
 import json
 import socket
 import struct
+import zlib
 
 from scenario import scenario  # first: puts `link` on the path
 
 from emu import Emu  # noqa: F401
 from module import COOP_DISC
 
-HEADER = struct.Struct("<4sII")  # tag, seq, the sender's frame
+HEADER = struct.Struct("<4sIII")  # tag, seq, the sender's frame, the session
 PRESENCE = 0x2C
 PRES_TAIL = 16  # snapshot ack, clock, echoed clock, hold (docs/link-protocol.md)
 GOLD = 0x80097964 + 0x28C  # g_Status.gold (the test reads the game; the partner doesn't)
@@ -30,11 +31,12 @@ class SpecPartner:
         self.peer = None
         self.seq = 0
         self.frame = 0
+        self.session = 0  # until both HELOs are heard
         self.next_event = 1
 
     def send(self, tag, payload):
         self.seq += 1
-        self.sock.sendto(HEADER.pack(tag, self.seq, self.frame) + payload, self.peer)
+        self.sock.sendto(HEADER.pack(tag, self.seq, self.frame, self.session) + payload, self.peer)
 
     def receive(self):
         out = []
@@ -43,7 +45,7 @@ class SpecPartner:
                 data = self.sock.recv(65536)
             except BlockingIOError:
                 return out
-            tag, seq, _ = HEADER.unpack_from(data)
+            tag, seq, _, _ = HEADER.unpack_from(data)
             out.append((tag, seq, data[HEADER.size:]))
 
     def presence(self, flags, stage, room, x, y):
@@ -94,8 +96,11 @@ def link_spec_conformance(run):
 
     frame(70)
     hello = [json.loads(p) for p in got.get(b"HELO", [])]
-    run.expect(hello and hello[0]["link"] == 15, "the host says HELO with link version 15", hello=hello[:1])
-    partner.send(b"HELO", json.dumps({"link": 15, "patch": None, "sid": "spec"}).encode())
+    run.expect(hello and hello[0]["link"] == 16, "the host says HELO with link version 16", hello=hello[:1])
+    partner.send(b"HELO", json.dumps({"link": 16, "patch": None, "sid": "spec"}).encode())
+    partner.session = zlib.crc32("".join(sorted((hello[0]["sid"], "spec"))).encode())  # on everything from here on
+    got.clear()
+    frame(5)
     pres = got.get(b"PRES", [])
     run.expect(pres and len(pres[-1]) == PRESENCE + PRES_TAIL, "PRES every frame, 0x2C + 16 bytes", count=len(pres))
     me = pres[-1]
@@ -144,7 +149,7 @@ def link_spec_conformance(run):
     frame(70)
     run.expect(not got.get(b"PRES") and got.get(b"HELO"), "then only HELO is sent (nothing relayed)",
                sent={k.decode(): len(v) for k, v in got.items()})
-    partner.send(b"HELO", json.dumps({"link": 15, "patch": None, "sid": "spec"}).encode())
+    partner.send(b"HELO", json.dumps({"link": 16, "patch": None, "sid": "spec"}).encode())
     frame(3)
     run.expect(host.mismatch is None, "a matching HELO lifts the refusal")
     transport.close()
