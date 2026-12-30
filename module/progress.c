@@ -272,6 +272,10 @@ static u16 DealDamageWrap(Entity* enemy, Entity* attacker) {
         n = n * pct / 100;
         r = (r & 0xC000) | (n < 1 ? 1 : n > 0x3FFF ? 0x3FFF : n);
     }
+    n = r & 0x3FFF;
+    if (n) {
+        r = (r & 0xC000) | BossScaleDamage(enemy, n);
+    }
     return r;
 }
 

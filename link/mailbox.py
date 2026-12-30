@@ -489,10 +489,15 @@ class Partners:
     def view(self, k):
         if not 0 <= k < COOP_PARTNERS:
             raise ValueError(f"partner {k}: a game shows {COOP_PARTNERS} at most")
-        self._pending.setdefault(k, [])
+        self._pending.pop(k, None)  # a new link: nothing from before it
         return _PartnerView(self, k)
 
+    def drop(self, k):
+        """Partner k's link is gone: its events aren't kept for whoever comes next."""
+        self._pending.pop(k, None)
+
     def _take_events(self, k):
+        self._pending.setdefault(k, [])  # from its first frame on
         fresh = self.mailbox.take_events()
         for pending in self._pending.values():
             pending += fresh

@@ -714,6 +714,11 @@ def _online_join(pg, code_file, late=False):
             *([("until", lambda d: "2 partners connected" in d.launcher.display._bar_key[0][0] or d.waited > 7200),
                ("expect", lambda d: "2 partners connected" in d.launcher.display._bar_key[0][0],
                 "the joiner hears both partners (M17)"),
+               *([] if late else [
+                   ("key", pg.K_ESCAPE), ("screen", "Paused"),
+                   ("expect", lambda d: "In the room: you and 2 partners" in d.view.pause_items,
+                    "the pause menu says who's in (M17)"),
+                   ("key", pg.K_ESCAPE), ("screen", "Game")]),
                ("wait", 60 if late else 1500)] if PLAYERS == 3 else []),  # the late one leaves first
             ("wait", 300),  # the host, a little behind, sees the partner too before this one leaves
             ("expect", lambda d: (_received_castle() or "").startswith("Boss rush_" if RUSH else "Tucker_"),
@@ -723,8 +728,8 @@ def _online_join(pg, code_file, late=False):
             ("key", pg.K_ESCAPE), ("screen", "Paused"),
             ("expect", lambda d: not any(i.startswith("Room code") for i in d.view.pause_items),
              "a joiner's pause menu has no room code"),
-            *([("expect", lambda d: "In the room: you and 2 partners" in d.view.pause_items,
-                "the pause menu says who's in (M17)")] if PLAYERS == 3 and not late else []),
+            *([("expect", lambda d: not any("2 partners" in i for i in d.view.pause_items),
+                "...and not the one who left")] if PLAYERS == 3 and not late else []),
             ("key", pg.K_UP), ("key", pg.K_RETURN),
             ("screen", "Online co-op"),
             *(([("expect", lambda d: any("Rejoin" in t for t in __import__("streamer").drawn), "Rejoin is offered")]) if STREAMER else []),

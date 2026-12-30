@@ -1207,3 +1207,17 @@ Options › Help › Install another version lists the published releases and in
 - **On the bat as each game draws it** (agent-default), not where the other game last said, or online her hands would trail it. She's in front of its wings in both games.
 - **Lifted more than 12 px by the floor,** she's in her own pose: the bat is beside her, not over her.
 - Co-op's and Ultimate's PSP Marias. Saturn Maria has no owl, and she, Richter and Alucard are carried as before.
+
+**D251: A room stays open: anyone can join, leave and come back at any time** (Tucker, 2026-12-30: kags's four-player evening, #523; "rebuild those systems"; the design: agent-default)
+- **What went wrong:** each joiner had a link of its own through the relay, the newest one judged by how long its PC had been on, and the host kept refusing a returning player while taking the rest of their traffic. They saw everyone and nobody saw them, or player 4 never got in.
+- **One socket, one door:** a game has one UDP socket for every partner. The host's door on the relay never closes, and takes every joiner at once.
+- **A seat is the player's, not the connection's:** it follows their lasting id, so coming back is the same as arriving. In a full room, a newcomer may take the seat of someone silent for over 5 s.
+- **Through the host first:** guests see each other through the host at once, and change to a direct path when both hear each other on it. Before, a pair that couldn't connect was invisible for 30 s.
+- **Sessions:** every datagram names the two runs it's between, so a run that ended can't be mistaken for one that's playing. The wire version is 16: everyone in a room needs 1.5.17.
+- **Everyone dead without the host:** the lowest-numbered player still in starts the reload. Only the host did, so the others stayed on a black screen (report 20261229-210624).
+- Considered: patching the old connector case by case. Its faults came from one link per pair, each with a life of its own.
+
+**D252: Enemy HP tops out at 0x6FFF, and past that hits do less instead** (agent-default, 2026-12-30, #522)
+- To the game an enemy's HP is also a flag: 0x7FFF can't be hit, 0x7FFE takes no loss, and spells and familiars skip 0x7000 and up. HP is 16 bits and the old cap was 0x7FFF, so Galamoth from 320% and Dracula from 350% couldn't be hurt, and four players at 100% couldn't finish the game.
+- **The fight is as long as the setting says:** a hit takes off its share of the full HP, the remainder carried to the next one, at least 1.
+- Considered: only lowering the cap. Every setting past about 230% would have made the same Galamoth.

@@ -114,6 +114,7 @@ class _Worker:
                 return None
             if args:
                 self.room.tick(game_running=False)
+                self.host = self.room.main()
             return self.room.status()
         elif cmd == "control":  # joint saves with 3+ players (M17): to and from every partner's link
             return self.control(*args)
@@ -140,6 +141,8 @@ class _Worker:
                     getattr(h, name)(*a, **kw)
             if target == "hosts":  # M17: every partner's Host, the same call
                 return [getattr(h, name)(*a, **kw) for h in self.hosts]
+            if target == "host" and name == "log_dump" and self.room is not None:
+                return self.room.log_dump(*a, **kw)  # every partner's link, for bug reports
             obj = {"emu": emu, "mailbox": self.mailbox, "host": host, "transport": self.transport,
                    "voices": self.voices}.get(target)
             if obj is None:  # "host1", "transport2": partner k's (M17)
@@ -222,6 +225,7 @@ class _Worker:
     def link_hosts(self):
         if self.room is not None:
             self.room.tick(game_running=True)
+            self.host = self.room.main()
         else:
             for h in self.hosts:
                 h.after_frame()
@@ -238,10 +242,13 @@ class _Worker:
             return None
         if what == "take":
             return [(n, m) for n, h in (room.hosts.items() if room else ((1, self.host),)) for m in h.take_control()]
+        if what == "me":
+            return room.me if room else None
         if what == "players":
             if room is None:
                 return {1: {"pid": (self.host.partner_hello or {}).get("pid"), "slot": 0}}
-            return {n: {"pid": (h.partner_hello or {}).get("pid"), "slot": slot(room.me, n)}
+            return {n: {"pid": (h.partner_hello or {}).get("pid"), "sid": (h.partner_hello or {}).get("sid"),
+                        "slot": slot(room.me, n)}
                     for n, h in room.hosts.items() if h.partner_hello and room.me is not None}
         raise ValueError(what)
 
@@ -269,7 +276,7 @@ class _Worker:
             return h
         self.hosts = []
         self.room = Room(self.mailbox, code, hosting, new_transport, make_host=make_host, **kw)
-        self.host = (self.room.all_hosts() or [self.host])[0]
+        self.host = self.room.main()
 
     def close(self):
         if self.linked and self.room is not None:
@@ -476,6 +483,9 @@ class RoomProxy:
 
     def players(self):
         return self.game._ask("control", ("players",))
+
+    def me(self):
+        return self.game._ask("control", ("me",))
 
 
 class Session:

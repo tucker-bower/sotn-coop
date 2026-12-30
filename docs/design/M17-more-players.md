@@ -36,7 +36,7 @@ Limited by, in order: **VRAM** (each partner needs a bank: M13's layout), **CPU*
 ## Risks
 - **Every test doubles in cost.** The 3–4 player tests go in `--full` only; the everyday suite keeps pairs.
 - **Boss balance at 4 players** is a guess until people play it.
-- **The host leaving:** for now the session ends for everyone with a joint save; host migration is later work.
+- **The host leaving:** guests linked to each other play on, and reload the last save together if they all die (D251). Nobody new can join until the host is back; host migration is later work.
 
 ## Budget
 About 8–10 usage windows.
@@ -79,3 +79,12 @@ Steps 1–5 make three and four games work together when linked (the tests link 
 **3. Couch with 3–4 controllers:** dropped (Tucker, 2026-11-19, D220): each player on their own PC is the standard way to play.
 
 Also for the release: the four-bank cores for Windows and Android (`bootstrap.sh swanstation_win swanstation_android`, `core_check`).
+
+## The room, rebuilt (D251, 2026-12-30, #523)
+The first real four-player evening couldn't get everyone in: joining late or coming back left a player out or invisible. `link/mesh.py` was written again:
+- **One socket per game** for every partner, so one router hole, UPnP mapping or forwarded port serves everyone.
+- **The host's door never closes.** It takes any number of joiners at once, before or during the game.
+- **A seat belongs to the player** (their lasting id), so coming back and arriving are the same path.
+- **Guests start through the host** and move to a direct path when it works both ways. If it stops working, they go back.
+- **Measured with four real games** (the 0.13 playtest's internet: 60–120 ms, 0.5% loss, hitches): a partner's state is at most 8 frames old 99% of the time and 12 at worst, the same as with two players. In a fight, whoever runs the room's enemies uploads 217 KB/s (1.7 Mbit/s, 72 KB/s per partner) and the others about 80; a room of four standing apart, 50–70.
+- **Tests:** `link/test_room.py` (every router type, and random evenings) and `online_room_four_players_come_and_go` (four real games), and `online_four_players_on_a_bad_connection`.

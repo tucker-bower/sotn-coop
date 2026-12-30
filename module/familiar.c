@@ -74,12 +74,46 @@ void FamiliarToBank(void) {
     }
 }
 
+// Her Cardinal's wings draw from the familiars' sprite bank (ANIMSET_WPN_CARDINAL, src/maria/maria.h):
+// with a familiar out they were its frames, so nothing showed (#510). The bank stays hers; the
+// familiar's table goes in only for its own pass (FamiliarDrawOwn) and the partner's copy.
+#define PLAYER_PRG 0x8013C000 // where her program and its tables are
+static u32 s_HerBank, s_FamBank;
+static u32 s_FamBankOf; // g_ServantLoaded when s_FamBank was taken (the sword sets none)
+
+static bool KeepsBank(void) {
+    return CharacterLoaded() == CHAR_MARIA && g_StageId != STAGE_ST0 && g_GameState == Game_Play;
+}
+
+static void KeepHerBank(void) {
+    u32* bank = &((u32*)g_api.o.spriteBanks)[FAM_BANK];
+
+    if (!KeepsBank()) {
+        return;
+    }
+    if (*bank >= PLAYER_PRG && *bank < FAMILIAR_PRG) {
+        s_HerBank = *bank;
+    } else if (*bank >= FAMILIAR_PRG && *bank < FAMILIAR_PRG + FAMILIAR_OVL_SIZE && s_HerBank) {
+        s_FamBank = *bank;
+        s_FamBankOf = g_ServantLoaded;
+        *bank = s_HerBank;
+    }
+}
+
+static u32 FamiliarBank(void) {
+    if (KeepsBank() && s_FamBank && s_FamBankOf == g_ServantLoaded) {
+        return s_FamBank;
+    }
+    return ((u32*)g_api.o.spriteBanks)[FAM_BANK];
+}
+
 static u8 s_Own[STAGE_ENTITY_START]; // the familiar's slots this frame, out of the game's pass
 static u16 s_OwnFrames[STAGE_ENTITY_START];
 
 void FamiliarHideOwn(void) {
     s32 i;
 
+    KeepHerBank();
     for (i = 0; i < STAGE_ENTITY_START; i++) {
         s_Own[i] = s_InBank && FamiliarInBank() && IS_FAMILIAR(&g_Entities[i]) &&
                    g_Entities[i].animSet && g_Entities[i].animCurFrame;
@@ -93,6 +127,7 @@ void FamiliarHideOwn(void) {
 void FamiliarDrawOwn(void) {
     static u16 s_All[256];
     u32 gt4 = g_GpuUsage.gt4, gt3 = g_GpuUsage.gt3;
+    u32 *banks = (u32*)g_api.o.spriteBanks, saved;
     s32 i, n = 0;
 
     for (i = 0; i < STAGE_ENTITY_START; i++) {
@@ -111,7 +146,10 @@ void FamiliarDrawOwn(void) {
             g_Entities[i].unk5A += OWN_SHIFT;
         }
     }
+    saved = banks[FAM_BANK];
+    banks[FAM_BANK] = FamiliarBank();
     RenderEntities();
+    banks[FAM_BANK] = saved;
     for (; gt4 < g_GpuUsage.gt4; gt4++) {
         if ((g_CurrentBuffer->polyGT4[gt4].tpage & 0x1F) == OWN_PAGE) {
             g_CurrentBuffer->polyGT4[gt4].tpage |= TPAGE_BANK;
@@ -191,7 +229,7 @@ void FamiliarUpdate(void) {
             Sheet(f->sheet, true, 0);
         }
         __builtin_memcpy(f->clut, (u16*)g_Clut + PAL_FIRST * COLORS_PER_PAL, FAMILIAR_CLUT_SIZE);
-        f->bank = ((u32*)g_api.o.spriteBanks)[FAM_BANK];
+        f->bank = FamiliarBank();
     }
     f->magic = FAMILIAR_MAGIC;
     f->seq++;
