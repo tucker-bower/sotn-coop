@@ -6,7 +6,7 @@ import pygame
 from ..theme import DIM, INK, shorten, wrap
 from ..widgets import ROW, move
 
-LINKS = {"github": "https://github.com/tucker-bower/sotn-coop", "discord": "https://discord.gg/q7V9eFtAW"}
+LINKS = {"github": "https://github.com/tucker-bower/sotn-coop", "discord": "https://discord.gg/V6SBDTzwdy"}
 TITLE, MENU, INFO = (8, 6, 464, 74), (8, 86, 160, 146), (174, 86, 298, 146)
 
 

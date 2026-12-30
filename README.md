@@ -15,7 +15,7 @@ AI wrote this code. However, this is not low effort slop that will be abandoned.
 You need your own copy of *Castlevania: Symphony of the Night*, the USA PlayStation version (SLUS-00067), as a disc image (`.cue` + `.bin`). We can't give you the game, and we never distribute game data. Maria also needs *Castlevania: The Dracula X Chronicles* (USA, PSP) as an `.iso`, which is optional.
 
 
-**Find people to play with:** [join our Discord](https://discord.gg/q7V9eFtAW).
+**Find people to play with:** [join our Discord](https://discord.gg/V6SBDTzwdy).
 
 1. Download from the [latest release](https://github.com/tucker-bower/sotn-coop/releases/latest):
    - **Windows 10 or 11:** [SOTN-Coop-setup.exe](https://github.com/tucker-bower/sotn-coop/releases/latest/download/SOTN-Coop-setup.exe)

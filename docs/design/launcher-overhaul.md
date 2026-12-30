@@ -104,7 +104,7 @@ Items: Solo, Couch co-op (not on Android), Online co-op, Discs & mods, Options, 
 
 Two links sit in a corner of the main menu, for the mouse (or a tap on Android) only; a controller and the keyboard never land on them:
 - **GitHub** → `https://github.com/tucker-bower/sotn-coop`
-- **Join our Discord and meet people to play with!** → `https://discord.gg/q7V9eFtAW`
+- **Join our Discord and meet people to play with!** → `https://discord.gg/V6SBDTzwdy`
 
 Each opens in the system's browser. They underline on hover and aren't part of the focus order.
 
