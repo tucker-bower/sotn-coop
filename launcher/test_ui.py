@@ -162,7 +162,7 @@ def main():
         m, ui, _ = menus([[], [("mouse", 20, 260, True)]])
         check(home(m, ITEMS, about, "1.0") == ("link", LINKS["github"]), "a click on GitHub opens our GitHub page")
         m, ui, _ = menus([[], [("mouse", 300, 260, True)]])
-        check(home(m, ITEMS, about, "1.0") == ("link", LINKS["discord"]) and "discord.gg/q7V9eFtAW" in LINKS["discord"],
+        check(home(m, ITEMS, about, "1.0") == ("link", LINKS["discord"]) and "discord.gg/V6SBDTzwdy" in LINKS["discord"],
               "a click on the Discord line opens our Discord")
         seen = set()
         for presses in range(len(ITEMS) * 2 + 1):
