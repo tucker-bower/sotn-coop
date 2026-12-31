@@ -665,6 +665,10 @@ def _online_host(pg, code_file):
               [("screen", "Online co-op: host"), ("key", pg.K_RETURN),       # New castle (D136)
                ("screen", "Name your castle"), ("type", "Tucker"), ("key", pg.K_RETURN)]),
             ("screen", "Press a button"), ("call", write_code), ("shot", "host-waiting"),
+            *([("call", _watch_text), ("wait", 10),
+               ("expect", lambda d: {"Player 2", "Player 3", "Open"} <= __import__("streamer").drawn and
+                "Your partner" not in __import__("streamer").drawn, "the host's lobby has a place for each player (M17)")]
+              if PLAYERS == 3 else []),
             ("call", lambda d: d.launcher.settings.__setitem__("show_ping", True)),  # Settings > Show ping
             ("pad", 100, A), ("pad", 100, A),
             # Not after a set number of frames: a slower partner is still starting, and leaves later.
@@ -707,6 +711,12 @@ def _online_join(pg, code_file, late=False):
             # Tucker's presses on his PC (2026-10-22): A joins, Start readies, on the first real
             # controller (id 0). Not on the lobby's first frame: a press then was lost now and then
             # (the joiner sat on "Press any button", 2026-11-19)
+            *([("call", _watch_text), ("until", lambda d: {"Host", "Playing"} <= __import__("streamer").drawn or d.waited > 5000),
+               ("shot", "join-room"),
+               ("expect", lambda d: {"Host", "Playing", "Alucard"} <= __import__("streamer").drawn,
+                "the joiner's lobby shows the host, their character, and that they're playing (M17)"),
+               *([("expect", lambda d: "Player 2" in __import__("streamer").drawn, "...and the other joiner")] if late else [])]
+              if PLAYERS == 3 else []),
             ("wait", 30), ("pad", 0, A), ("pad", 0, pg.CONTROLLER_BUTTON_START),
             ("until", lambda d: d.heading == "Game"), ("until", _connected), ("shot", "join-playing"),
             ("expect", lambda d: "Partner connected" in d.launcher.display._bar_key[0][0] or
@@ -739,6 +749,12 @@ def _online_join(pg, code_file, late=False):
 PLAYERS = int(os.environ.get("COOP_UX_PLAYERS", "2"))  # 3: a third launcher drops in (M17 step 6)
 RUSH = bool(os.environ.get("COOP_UX_RUSH"))  # online with a boss rush: uxdriver.py online, COOP_UX_RUSH=1 (D137)
 STREAMER = bool(os.environ.get("COOP_UX_STREAMER"))  # streamer mode on in both (#327): COOP_UX_STREAMER=1
+
+
+def _watch_text(d):
+    """From here on, every text drawn is kept (streamer.drawn), for a step to look for."""
+    import streamer
+    streamer.drawn = set()
 
 
 def _streamer_on(d):
