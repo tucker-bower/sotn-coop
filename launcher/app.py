@@ -1937,7 +1937,8 @@ class Launcher:
     def lobby(self, slots=2, online=None, subtitle=""):
         """Players join by pressing a button on their controller (or Enter on the keyboard), pick
         a character, and press ✕ / A when ready. Returns each player's controller (instance id,
-        or "kb"), or None (back). online: () -> (text, connected) for the partner's card."""
+        or "kb"), or None (back). online: (this player's character so far, or None) -> (text,
+        connected, seats) for the partner's card, or a room's seats (room_seats)."""
         ui = self.ui
         joined = [None] * slots   # each player's device
         ready = [False] * slots
@@ -2001,7 +2002,7 @@ class Launcher:
                     self.set_shortcuts(i, not self.shortcuts(i))
                 elif key in ("left", "right", "up", "down") and not ready[i]:
                     char[i] = lobby_step(char[i], key, last[i])
-            partner = online() if online else None
+            partner = online(char[0] if joined[0] is not None else None) if online else None
             if None not in joined and all(ready) and (partner is None or partner[1]):
                 self.pads.assign = list(joined) + [None] * (2 - slots)
                 self.characters[:slots] = char
@@ -2020,7 +2021,7 @@ class Launcher:
                     self._card(box, "You" if online else f"Player {k + 1}", joined[k], ready[k], char[k], names,
                                self.shortcuts(k))
                 else:
-                    self._partner_card(box, *partner)
+                    self._partner_card(box, *partner[:2])
             ui.footer("Joined? Left / right: character. Triangle / Y / S: shortcuts. Cross / A / Enter: ready. Circle / B / Esc: leave."
                       if joined.count(None) < slots else "No controller? Press Enter to play with the keyboard.   Esc: back")
             ui.flip()
@@ -2047,9 +2048,9 @@ class Launcher:
                               FAMILIES[(family_of(char[k]) + d) % len(FAMILIES)][1][0] for d in (-1, 1))],
                           "note": CHARACTER_NOTES[char[k]], "needs": needs.get(char[k], ""),
                           "controls": self.controls_line(char[k], self.shortcuts(k)), "shortcuts": self.shortcuts(k)})
-        card_partner = None
+        card_partner = room = None
         if online:
-            text, connected = partner
+            text, connected, room = partner
             lines = text.split("\n")
             code = None
             if not connected and len(lines) > 1 and lines[0] in ("Room code", "Room"):
@@ -2058,7 +2059,7 @@ class Launcher:
         anyone = joined.count(None) < slots
         footer = (("{<}{>} character   {^}{v} version   {t} shortcuts   {x} ready", "Arrows: character   S: shortcuts   Enter: ready   Esc: leave")
                   if anyone else ("Any button: join   {o} back", "Enter: play with the keyboard   Esc: back"))
-        draw_lobby(self.menus, "Who's playing?", subtitle, cards, card_partner, footer)
+        draw_lobby(self.menus, "Who's playing?", subtitle, cards, card_partner, footer, room)
 
     def _card(self, box, title, dev, ready, char, names, shortcuts=True):
         s, ui = self.screen, self.ui
@@ -2734,8 +2735,12 @@ class Launcher:
             in_process=ANDROID,  # Android can't start worker processes
         )
 
-    def partner_line(self, s, waiting):
-        """For the lobby's partner card: (text, connected). Raises ConnectFailed."""
+    def partner_line(self, s, waiting, choice=None):
+        """For the lobby's partner card: (text, connected, room_seats or None), once a frame. choice:
+        this player's character so far, told to the others. Raises ConnectFailed."""
+        if choice != getattr(s, "choice_told", ""):
+            s.choice_told = choice
+            s.local.host("set_choice", choice)
         if getattr(s, "room_on", False):
             return self.room_line(s, waiting)
         st = s.local.host("handshake_tick")
@@ -2744,7 +2749,7 @@ class Launcher:
             raise ConnectFailed(st["mismatch"], st.get("partner_hello"))
         if st.get("partner_hello") and c.get("state", "connected") == "connected":
             ping = f"ping {st['rtt_ms']} ms" if st.get("rtt_ms") is not None else "measuring the ping…"
-            return f"Connected!\n{ping}", True
+            return f"Connected!\n{ping}", True, None
         if c.get("state") == "failed":
             raise ConnectFailed(c.get("reason") or "")
         if c.get("left_s") is not None:
@@ -2754,7 +2759,7 @@ class Launcher:
             if c.get("relay_error") and c.get("state") == "waiting":  # say so now, not in five minutes
                 step = "Can't reach the room-code server\nLooking on this Wi-Fi"
             waiting += f"\n{step}: {c['left_s'] // 60}:{c['left_s'] % 60:02d} left"
-        return waiting, False
+        return waiting, False, None
 
     def player_id(self):
         """This player's lasting id (M17): a castle gives them back their own slot by it."""
@@ -2764,6 +2769,29 @@ class Launcher:
             save_settings(self.settings)
         return self.settings["player_id"]
 
+    def room_seats(self, st):
+        """A room of 3 or 4 for the lobby: {"seats": the other players' places in order, "notice"}.
+        Each {"title", "in", "character", "playable", "name", "state", "ping"}. None for a room of
+        two, or before a joiner is in (how many it holds isn't known yet)."""
+        if st["me"] is None or st.get("max", 2) < 3:
+            return None
+        seats = []
+        for n in range(max(st["max"], *(p + 1 for p in st["players"]))):
+            if n == st["me"]:
+                continue
+            p = st["partners"].get(n) or {}
+            hello = p.get("partner_hello")
+            who = hello.get("who") if hello and isinstance(hello.get("who"), dict) else {}  # (1.5.17 doesn't say)
+            char = who.get("char")
+            char = char if type(char) is int and 0 <= char < len(CHARACTERS) else None
+            seats.append({"title": "Host" if n == 0 else f"Player {n + 1}", "in": n in st["players"],
+                          "character": char, "playable": char is not None and self.playable(char),
+                          "name": FAMILIES[family_of(char)][0] if char is not None else "",
+                          "state": "Joining" if not hello else "Playing" if who.get("playing") is True else
+                                   "Choosing" if who else "Connected",
+                          "ping": f"{p['rtt_ms']} ms" if p.get("rtt_ms") is not None else ""})
+        return {"seats": seats, "notice": (st.get("waiting") or {}).get("notice") or ""}
+
     def room_line(self, s, waiting):
         """partner_line for a room of up to four (M17): connected once anyone's in."""
         st = s.room_status(True)
@@ -2772,7 +2800,7 @@ class Launcher:
             rtts = [p.get("rtt_ms") for p in partners.values() if p.get("rtt_ms") is not None]
             ping = f"ping {max(rtts)} ms" if rtts else "measuring the ping…"
             n = len(st["players"])
-            return f"Connected!\n{n} players\n{ping}" if n > 2 else f"Connected!\n{ping}", True
+            return f"Connected!\n{n} players\n{ping}" if n > 2 else f"Connected!\n{ping}", True, self.room_seats(st)
         c = st.get("waiting") or {}
         if c.get("mismatch") and st["me"] is None:
             raise ConnectFailed(c["mismatch"], c.get("partner_hello"))
@@ -2788,7 +2816,7 @@ class Launcher:
             waiting += ("\n" + c["notice"] if c.get("notice") else
                         "\nCan't reach the room-code server\nLooking on this Wi-Fi" if c.get("relay_error") else
                         "\nWaiting for your partner's game")
-        return waiting, False
+        return waiting, False, self.room_seats(st)
 
     def host_online(self, castle, fresh=False):
         if not self.castle_on_disc(castle, fresh):
@@ -2817,7 +2845,7 @@ class Launcher:
             self.hosting_session = s
             try:
                 pvp_line = "\nPvP is on." if rules["pvp"] else ""
-                if self.lobby(1, lambda: self.partner_line(s, f"Room code\n{room}\nIt's on your clipboard:\nsend it to them.{pvp_line}"),
+                if self.lobby(1, lambda c: self.partner_line(s, f"Room code\n{room}\nIt's on your clipboard:\nsend it to them.{pvp_line}", c),
                               f"Hosting room {room}") is None:
                     return
             except ConnectFailed as e:
@@ -2916,7 +2944,7 @@ class Launcher:
                     s.start_room(None, False, pid=self.player_id(), app=VERSION, address=target)
                     waiting = f"{target[0]}:{target[1]}\nconnecting…"
                 try:
-                    if self.lobby(1, lambda: self.partner_line(s, waiting), "Joining your partner") is None:
+                    if self.lobby(1, lambda c: self.partner_line(s, waiting, c), "Joining your partner") is None:
                         continue
                 except ConnectFailed as e:
                     if not self.offer_their_disc(e):

@@ -342,6 +342,7 @@ class Room:
         if isinstance(theirs.get("pid"), str):
             self._seat_of[theirs["pid"]] = seat
         self._note(f"player {seat} is in")
+        self.door.notice = None  # (whoever was refused may have it right now)
         self._told_at = None
         return wire
 
@@ -439,6 +440,8 @@ class Room:
             self._note(f"we're player {seat}")
             self.me = self._me.rank = seat
             self.hosts[0] = self._me
+        if type(msg.get("max")) is int:
+            self.max_players = min(max(msg["max"], 2), MAX_PLAYERS)
         if self.connector and self.connector.state not in ("connected", "failed"):
             self.connector._done("connected")
             self._relay = None
@@ -535,7 +538,7 @@ class Room:
     def status(self):
         """The room as the app's lobby shows it: this game's number, who's in, and each partner's link
         (its HELO, ping, how it goes)."""
-        out = {"me": self.me, "players": list(self.players), "partners": {}, "relayed": self.relayed(),
+        out = {"me": self.me, "players": list(self.players), "max": self.max_players, "partners": {}, "relayed": self.relayed(),
                "gone": self.gone and {"n": self.gone["n"], "left": self.gone["left"]}}
         for n, h in self.hosts.items():
             out["partners"][n] = {**h.status(), "state": "connected" if h.partner_hello else "punching"}

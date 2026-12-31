@@ -157,6 +157,12 @@ class Host:
         """3+ players (M17): this player's lasting id, so a castle gives them back their own slot."""
         self.hello["pid"] = pid
 
+    def set_choice(self, character):
+        """The lobby: whom this player has picked so far (CHAR_*), or None while nobody has joined
+        there. Told in every HELO ("who"), with whether they're in the game yet: the other players'
+        lobbies show it. Once the game runs, it's the character they play (after_frame)."""
+        self.hello["who"] = {"char": character, "playing": False}
+
     def set_mod(self, mod):
         """The randomizer seed this game's disc was made from, in words ("seed abc · casual
         (26.07.13)"), or None for the plain co-op disc (design/M20-randomizer.md). Told in every
@@ -429,6 +435,7 @@ class Host:
     def after_frame(self):
         self.transport.frame += 1
         self._put_blob()
+        self.hello["who"] = {"char": self.character, "playing": True}
         if self.connector and self.connector.state not in ("connected", "failed"):
             self.connector.tick()
         if self._frames % HELLO_EVERY == 0:

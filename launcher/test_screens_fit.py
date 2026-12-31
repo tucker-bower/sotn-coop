@@ -169,6 +169,24 @@ def main():
             screen(name, lambda m, c=cards, p=partner: draw_lobby(m, "Who's playing?", "Player 1: left screen. 2: right.", c, p,
                                                                    ("{<}{>} character   {^}{v} version   {t} shortcuts   {x} ready", "keys")),
                    frames=())
+        def seat(n, **kw):
+            return dict({"title": f"Player {n}", "in": True, "character": 0, "playable": True, "name": "Alucard",
+                         "state": "Connected", "ping": "1042 ms"}, **kw)
+        open_ = {"in": False, "character": None, "playable": False, "name": "", "ping": ""}
+        wait = (["It's on your clipboard:", "send it to them.", "PvP is on.", "Can't reach the room-code server", "Looking on this Wi-Fi"], False, "BAT-7K2Q")
+        on = (["Connected!", "4 players", "ping 142 ms"], True, None)
+        import link.host
+        old = link.host.refusal({"link": 16, "patch": 1}, {"link": 15, "patch": 1})
+        for name, mine, seats, partner, notice in (
+                ("room of 4: nobody in", ready, [seat(n, **open_) for n in (2, 3, 4)], wait, ""),
+                ("room of 4: everyone", card, [seat(1, title="Host", state="Playing"), seat(3, character=5, name="Richter", state="Choosing"),
+                                               seat(4, character=2, name="Maria", playable=False)], on, ""),
+                ("room of 4: one open, one refused", richter, [seat(2, state="Playing"), seat(3, character=None, playable=False, name="", state="Joining", ping=""),
+                                                               seat(4, **open_)], on, old),
+                ("room of 3: not joined", dict(card, joined=False), [seat(1, title="Host"), seat(3, **open_)], on, "")):
+            screen(name, lambda m, c=mine, q=seats, p=partner, w=notice: draw_lobby(
+                m, "Who's playing?", "Hosting room BAT-7K2Q", [c], p,
+                ("{<}{>} character   {^}{v} version   {t} shortcuts   {x} ready", "keys"), {"seats": q, "notice": w}), frames=())
         small = pygame.font.SysFont("georgia", 17)  # app.UI.page's help pages, their table columns too
         for page in ("HELP_PLAY", "HELP_RELICS", "HELP_ONLINE"):
             for k, line in enumerate(getattr(app_, page).split("\n")):

@@ -1221,3 +1221,9 @@ Options › Help › Install another version lists the published releases and in
 - To the game an enemy's HP is also a flag: 0x7FFF can't be hit, 0x7FFE takes no loss, and spells and familiars skip 0x7000 and up. HP is 16 bits and the old cap was 0x7FFF, so Galamoth from 320% and Dracula from 350% couldn't be hurt, and four players at 100% couldn't finish the game.
 - **The fight is as long as the setting says:** a hit takes off its share of the full HP, the remainder carried to the next one, at least 1.
 - Considered: only lowering the cap. Every setting past about 230% would have made the same Galamoth.
+
+**D253: The online lobby has a box for each seat in a room of 3 or 4** (Tucker, 2026-12-30: a player on Discord saw only two players on the screen)
+- As many boxes as the castle's Max players: who's in each, their character, "Choosing" or "Playing", and the ping, or "Open". Couch and rooms of two look as before.
+- **How it knows:** each `HELO` carries `who` (character, playing). Hosts ignore fields they don't know, so the wire version stays 16 and 1.5.17 can still join: its box says "Connected".
+- **No "Ready"** (agent-default): whoever is ready starts at once and the others drop in (M17's choice), so nobody waits there ready.
+- **While someone is refused,** the seats shrink to make room for why, until the next player gets in.

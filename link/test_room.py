@@ -43,6 +43,7 @@ class World:
         self.net.clock = lambda: self.t
         self.stuns = [StunServer(self.net, 3478), StunServer(self.net, 19302)]
         self.players, self.max, self.expire, self.n = {}, max_players, expire, 0
+        self.lobby = False  # True: nobody's game starts by itself
 
     def join(self, name, kind=PORT_RESTRICTED, router=None, was=None, uptime=0, pid=None, code=CODE, address=None,
              bye=True, link=None):
@@ -95,7 +96,7 @@ class World:
                 p.put(int(self.t * 60))
                 p.room.hub.base.partitioned = not p.online
                 # its game runs once it's in (the host's as soon as someone is)
-                p.running = p.running or (len(p.room.players) > 1 and p.room.me is not None)
+                p.running = p.running or not self.lobby and (len(p.room.players) > 1 and p.room.me is not None)
                 p.room.tick(game_running=p.running)
             for s in self.stuns:
                 s.tick()
@@ -264,6 +265,35 @@ def limits():
     check(len(posts) <= 6, f"#423: 11 minutes of play post {len(posts)} messages on the relay")
 
 
+def lobby():
+    """What the lobby's seats show: everyone's pick and whether they play, and how many the room holds."""
+    w = World(max_players=3)
+    h, a, b = w.join("host"), w.join("a"), w.join("b")
+    for p, char in ((h, 1), (a, 4), (b, None)):
+        for host in p.room.all_hosts():
+            host.set_choice(char)
+    make = {p: p.room._make for p in (h, a, b)}
+    for p, char in ((h, 1), (a, 4), (b, None)):
+        def made(view, t, rank, p=p, char=char):
+            host = make[p](view, t, rank)
+            host.set_choice(char)
+            return host
+        p.room._make = made
+    w.lobby = True
+    w.run(6)
+
+    def seen(p):
+        st = p.room.status()
+        return st["max"], {n: (q["partner_hello"] or {}).get("who") for n, q in st["partners"].items()}
+    want = {h.room.me: (1, False), a.room.me: (4, False), b.room.me: (None, False)}
+    ok = all(seen(p) == (3, {n: {"char": c, "playing": g} for n, (c, g) in want.items() if n != p.room.me}) for p in (h, a, b))
+    check(ok, f"the lobby: each sees the others' picks, and that the room holds 3 ({[seen(p) for p in (h, a, b)]})")
+    h.running = True
+    w.run(3)
+    check(seen(a)[1][0]["playing"] is True and seen(b)[1][0]["playing"] is True and seen(h)[1][a.room.me]["playing"] is False,
+          "...and that the host is playing already")
+
+
 def at_random(seed):
     rng, w = random.Random(seed), World(expire=60)
     w.join("host", rng.choice((CONE, PORT_RESTRICTED)), uptime=rng.randrange(99999))
@@ -313,7 +343,7 @@ def one(case):
 
 
 def main(seeds):
-    cases = ["any_time", "limits", "stubborn", "routers"] + seeds
+    cases = ["any_time", "limits", "lobby", "stubborn", "routers"] + seeds
     with multiprocessing.get_context("spawn").Pool(min(4, len(cases)), maxtasksperchild=1) as pool:
         for text, failed in pool.imap(one, cases, chunksize=1):
             print(text, end="", flush=True)

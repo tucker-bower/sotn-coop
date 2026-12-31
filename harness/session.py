@@ -189,7 +189,7 @@ class _Worker:
                 logging.getLogger("link").exception("the host's frame failed (%d so far)", self.link_errors)
 
     HOST_SETTINGS = {"set_player", "set_mod", "set_castle", "set_rules", "set_fresh", "set_portraits", "set_hello",
-                     "set_player_id"}
+                     "set_player_id", "set_choice"}
 
     def voice_frame(self, render=True):
         """The partner's sounds this game can't play (#344), after its frame: never in the frame's way."""

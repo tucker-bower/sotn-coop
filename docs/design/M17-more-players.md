@@ -80,6 +80,9 @@ Steps 1–5 make three and four games work together when linked (the tests link 
 
 Also for the release: the four-bank cores for Windows and Android (`bootstrap.sh swanstation_win swanstation_android`, `core_check`).
 
+## The lobby's seats (D253, 2026-12-30)
+In a room of 3 or 4 the lobby (`launcher/ui/screens/lobby.py` `draw_room`) shows a box per seat instead of one "Your partner" card. `app.py` `room_seats` makes them from `Room.status()`: the seats from `max` (guests get it in `ROOM`), and each player's character and state from their `HELO`'s `who`. Tests: `lobby()` in `link/test_room.py`, the seat cases in `launcher/test_screens_fit.py`, and `ui_online_three_players`.
+
 ## The room, rebuilt (D251, 2026-12-30, #523)
 The first real four-player evening couldn't get everyone in: joining late or coming back left a player out or invisible. `link/mesh.py` was written again:
 - **One socket per game** for every partner, so one router hole, UPnP mapping or forwarded port serves everyone.
