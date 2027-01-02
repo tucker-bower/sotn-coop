@@ -79,6 +79,7 @@ Co-op on top (`COOP=1`, our patch merged): `make disk` relinks DRA, which drops 
 - `android/device.py` runs Windows adb on port 5038: the default port reaches WSL's adb server, which can't see USB.
 - Logs: `session.log` in the data folder on PC, logcat through `device.py log` on Android. F9 reports include them.
 - Windows RedirectionGuard crashed the launcher when the installer started it (fixed in M7b). A saved window position can land on no monitor (fixed in 0.11).
+- A silent installer shows nothing, so players click the shortcut meanwhile. That launcher held `python\` open, and Inno Setup aborted and deleted the new `app\`, the old one already gone: `No module named 'gameart'` (#526). Inno's rollback never restores what it deleted or replaced. Its Restart Manager can't close our launcher. `{sys}` PowerShell is 32-bit there and sees no path for a 64-bit process: use `{sysnative}`.
 
 **Release**
 - `release.py` uploading to an already-published v0.7.1 replaced the public installer, so it now refuses a published release.

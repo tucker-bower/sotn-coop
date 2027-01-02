@@ -1227,3 +1227,8 @@ Options › Help › Install another version lists the published releases and in
 - **How it knows:** each `HELO` carries `who` (character, playing). Hosts ignore fields they don't know, so the wire version stays 16 and 1.5.17 can still join: its box says "Connected".
 - **No "Ready"** (agent-default): whoever is ready starts at once and the others drop in (M17's choice), so nobody waits there ready.
 - **While someone is refused,** the seats shrink to make room for why, until the next player gets in.
+
+**D254: An update sets the old program aside first, and asks before closing an open launcher** (agent-default, 2027-01-02, #526)
+- The installer renames `app\` to `app.old\` before it replaces anything and puts `app.py` in last, so a click during an update starts nothing. If the install fails, the old program comes back.
+- **A launcher still open after 5 s:** it asks. OK closes it (a game in it too, so it says to save first), and Cancel keeps the version you have.
+- Considered: Inno's `/FORCECLOSEAPPLICATIONS`, which closes a game without asking; and a "please wait" window, which doesn't stop a click.

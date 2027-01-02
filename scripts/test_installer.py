@@ -43,6 +43,9 @@ def main():
     shutil.copy(ROOT / "launcher/assets/icon.ico", stage / "app/launcher/assets/icon.ico")
     (stage / "app/LICENSES/README.txt").write_text("test")
     (stage / "app/version.txt").write_text("test")
+    (stage / "app/launcher/app.py").write_text("")
+    (stage / "python").mkdir()
+    (stage / "python/python.txt").write_text("test")
     out.mkdir()
     shutil.copy(ROOT / "installer/sotn-coop.iss", TEMP / "sotn-coop.iss")
     subprocess.run([str(iscc()), "/Q", "/DVersion=0.0.1", "/DAppId=SOTN Co-op Test", f"/DStage={win(stage)}",
