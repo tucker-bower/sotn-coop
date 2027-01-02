@@ -32,6 +32,7 @@ Release notes for the versions we've published.
 | `v1.5.14.md` | An Alucard partner's Estoc recolouring Richter and Maria; Richter's whip stuck out after an air jump. |
 | `v1.5.16.md` | The Axe Lord Armor no longer breaks Richter and Maria. |
 | `v1.5.17.md` | Four players come and go freely; Galamoth and Dracula can be hurt whatever the HP setting. |
+| `v1.5.18.md` | Starting the launcher during an update no longer breaks it; the lobby shows everyone in a room of 3 or 4. |
 | `v1.4.10.md` | No more launcher crash in a mod preset's menu; bug reports name the disc's mods. |
 | `v1.4.9.md` | No more being stuck in one place after a LEVEL UP. |
 | `v1.4.8.md` | Richter's and Maria's relic-unlocked moves: a lobby note and "move unlocked" messages. |
