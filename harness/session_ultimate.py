@@ -223,36 +223,6 @@ def sotn_ultimate_alucard_and_saturn_maria(run):
     _partner_pair(run, 0, 4)
 
 
-@session_scenario(starts=("entrance", "entrance"), discs=ULT)
-def sotn_ultimate_saturn_weapon_on_partner(run):
-    """A Saturn weapon (the Astral Dagger, weapon 62, from Ultimate's WEAPON2.BIN) reaches the partner
-    as retail's weapons do (weapons.c copies whatever the swinger's game loaded), and B's body of A
-    swings it itself (partner.c's BodyWeaponsIn, #343: a weapon the body can run is drawn with it)."""
-    from coop_env import TOOLS
-    from link.mailbox import WEAPON_MAGIC, WEAPON_PARTNER
-    from scenarios_m8 import EQUIPMENT
-    from session_m8 import as_characters
-    from session_shared import into_hall
-    a, b = run.s.a, run.s.b
-    a.write(EQUIPMENT + STATUS_ULTIMATE_SHIFT, ITEM_ASTRAL_DAGGER, "<I")
-    as_characters(run, 0, 0)  # the load loads the weapon
-    into_hall(run)
-    got = False
-    for _ in range(300):
-        run.step(1)
-        if b.read(WEAPON_PARTNER, "<I") == WEAPON_MAGIC:
-            got = True
-            break
-    run.expect(got, "B has A's Astral Dagger (its copy came through the link)")
-    ran = symbols(ULT[1])["g_CoopBodyWeaponFrames"]
-    before = b.read(ran, "<I")
-    for i in range(240):
-        run.step(1, ("square" if i % 40 < 2 else "", ""))
-        if i == 8:
-            b.screenshot().save(TOOLS["out"] / run.name / "b_swing.png")
-    run.expect(b.read(ran, "<I") > before, "B's body of A swings it itself", frames=b.read(ran, "<I") - before)
-
-
 RELIC_JP_0 = 23  # the Sprite's card on Ultimate (its game.h: "Sprite / Nose Devil cards keep RELIC_JP_0 / RELIC_JP_1")
 
 

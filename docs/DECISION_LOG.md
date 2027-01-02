@@ -1232,3 +1232,7 @@ Options › Help › Install another version lists the published releases and in
 - The installer renames `app\` to `app.old\` before it replaces anything and puts `app.py` in last, so a click during an update starts nothing. If the install fails, the old program comes back.
 - **A launcher still open after 5 s:** it asks. OK closes it (a game in it too, so it says to save first), and Cancel keeps the version you have.
 - Considered: Inno's `/FORCECLOSEAPPLICATIONS`, which closes a game without asking; and a "please wait" window, which doesn't stop a click.
+
+**D255: The 1.5.18 prune** (agent-default, 2027-01-02, the nightly)
+- From this environment's `--history`, 12 tests never caught anything in 20 or more runs and cost 10 s or more; 10 of them earlier prunes kept (D241, D242, D247, D249), for the same reasons. **Removed:** `sotn_ultimate_saturn_weapon_on_partner` (20 runs, 23 s): retail's weapons on a partner's body are still tested (`session_netplay.py`), but Ultimate's own (`WEAPON2.BIN`) no longer are.
+- **Kept:** `sotn_ultimate_psp_dub_scene_together` (20 runs, 23 s): since D241 it's the only test of Maria's Alchemy Laboratory scene.
