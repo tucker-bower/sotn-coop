@@ -33,4 +33,5 @@ Setup, build, generator and release tools.
 | `release.py` | Builds both apps and a draft GitHub release. |
 | `report_key.py` | Puts the key for F9's Send button in a build. |
 | `test_installer.py` | **Manual.** Installs a renamed copy of the installer on Windows, twice, and checks a new folder gets the player's data. |
+| `test_installer_update.py` | **Manual.** Updates a renamed copy of the real installer on Windows while its launcher is clicked, left open or a file is locked, and checks one whole version is left. Run it after changing `installer/`. |
 | `worktree_env.py` | A worktree with its own build environment (`new`), and big files moved to another drive behind links (`offload`). |
